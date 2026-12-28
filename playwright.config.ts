@@ -1,39 +1,30 @@
 import { defineConfig, devices } from '@playwright/test';
-import path from 'path';
-import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// A port of its own, so tests never run against a dev server using the real API
+const PORT = 8090;
 
 export default defineConfig({
-  timeout: 30_000,
-  expect: { timeout: 5000 },
-  fullyParallel: false,
-  // Start a Vite dev server on port 8080 for integration tests so
-  // Playwright can navigate to the app at http://localhost:8080
+  testDir: 'tests',
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   webServer: {
-    command: 'npm run dev -- --port 8080',
-    url: 'http://localhost:8080',
-    reuseExistingServer: true,
-    timeout: 120_000,
+    command: `npm run dev -- --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: false,
+    // Nothing listens on port 9, so a request that is not mocked cannot reach a real backend
+    env: { VITE_API_URL: '', VITE_RAZORPAY_KEY_ID: 'rzp_test_dummy', API_PROXY_TARGET: 'http://localhost:9' },
   },
   use: {
-    baseURL: 'http://localhost:8080',
-    headless: true,
-    viewport: { width: 1280, height: 720 },
-    actionTimeout: 10_000,
-    trace: 'on-first-retry',
+    ...devices['Desktop Chrome'],
+    baseURL: `http://localhost:${PORT}`,
+    timezoneId: 'Asia/Kolkata',
+    trace: 'retain-on-failure',
   },
   projects: [
-    { 
-      name: 'unit', 
-      testMatch: 'tests/unit//*.spec.ts', 
-      use: { ...devices['Desktop Chrome'] },
-    },
-    { 
-      name: 'integration', 
-      testMatch: 'tests/integration//*.spec.ts', 
-      use: { ...devices['Desktop Chrome'] },
-    },
+    { name: 'unit', testDir: 'tests/unit' },
+    { name: 'integration', testDir: 'tests/integration' },
   ],
 });

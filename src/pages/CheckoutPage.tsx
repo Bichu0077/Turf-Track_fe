@@ -1,5 +1,5 @@
 import { Helmet } from "react-helmet-async";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { createBooking, createBookingWithPayment, verifyPayment } from "@/hooks/useBooking";
 import { PaymentMethodSelector } from "@/components/booking/PaymentMethodSelector";
 import { initiatePayment, validateRazorpayConfig } from "@/lib/razorpay";
+import { getErrorMessage } from "@/lib/errors";
 import { toast } from "sonner";
 import type { RazorpayResponse } from "@/types";
 
@@ -100,12 +101,11 @@ export default function CheckoutPage() {
     try {
       if (method === 'cash') {
         // For cash payment, create booking directly
-        const booking = await createBooking({
+        await createBooking({
           turfId: state.turfId,
           date: state.date,
           startTime: state.startTime,
           endTime: state.endTime,
-          totalAmount: state.total,
           userName: values.name,
           userEmail: useRegisteredEmail && user?.email ? user.email : values.email,
           userPhone: useRegisteredPhone && user?.phone ? user.phone : values.phone,
@@ -113,7 +113,7 @@ export default function CheckoutPage() {
         });
 
         toast.success('Booking confirmed! Please pay cash when you arrive at the turf.');
-        navigate("/profile");
+        navigate("/bookings");
       } else {
         // For online payment, create payment order directly (no booking yet)
         await handleOnlinePayment(values);
@@ -134,7 +134,6 @@ export default function CheckoutPage() {
         date: state.date,
         startTime: state.startTime,
         endTime: state.endTime,
-        totalAmount: state.total,
         userName: values.name,
         userEmail: useRegisteredEmail && user?.email ? user.email : values.email,
         userPhone: useRegisteredPhone && user?.phone ? user.phone : values.phone,
@@ -146,25 +145,21 @@ export default function CheckoutPage() {
         async (response: RazorpayResponse) => {
           // Payment successful, verify on backend and create booking
           try {
-            const booking = await verifyPayment({
-              // No bookingId needed for new bookings
+            await verifyPayment({
               razorpayResponse: response,
             });
             toast.success('Payment successful! Your booking is confirmed.');
             navigate("/bookings");
           } catch (error) {
-            console.error('Payment verification failed:', error);
-            toast.error('Payment verification failed. Please contact support.');
+            setErrorMsg(getErrorMessage(error));
           }
         },
         (error: Error) => {
-          console.error('Payment failed:', error);
-          toast.error('Payment failed. Please try again.');
+          toast.error(error.message);
         }
       );
     } catch (error) {
-      console.error('Error creating payment order:', error);
-      toast.error('Failed to initiate payment. Please try again.');
+      setErrorMsg(getErrorMessage(error, 'Failed to start the payment'));
     }
   }
 
@@ -196,13 +191,13 @@ export default function CheckoutPage() {
         )}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Name</label>
-            <Input {...register('name')} />
+            <label htmlFor="name" className="mb-1 block text-sm font-medium">Name</label>
+            <Input id="name" {...register('name')} />
             {errors.name && <p className="text-sm text-destructive mt-1">{errors.name.message}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Email</label>
-            <Input {...register('email')} disabled={useRegisteredEmail} />
+            <label htmlFor="email" className="mb-1 block text-sm font-medium">Email</label>
+            <Input id="email" {...register('email')} disabled={useRegisteredEmail} />
             {user && (
               <div className="flex items-center gap-2 mt-1">
                 <input
@@ -220,8 +215,8 @@ export default function CheckoutPage() {
             {errors.email && <p className="text-sm text-destructive mt-1">{errors.email.message}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Phone</label>
-            <Input {...register('phone')} disabled={useRegisteredPhone} />
+            <label htmlFor="phone" className="mb-1 block text-sm font-medium">Phone</label>
+            <Input id="phone" {...register('phone')} disabled={useRegisteredPhone} />
             {user && user.phone && (
               <div className="flex items-center gap-2 mt-1">
                 <input
@@ -247,15 +242,15 @@ export default function CheckoutPage() {
           
           <div className="mt-4 p-3 bg-muted/30 rounded text-xs text-muted-foreground text-center">
             By proceeding with payment, you agree to our{" "}
-            <Button variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/terms-conditions', '_blank')}>
+            <Button type="button" variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/terms-conditions', '_blank')}>
               Terms & Conditions
             </Button>
             {", "}
-            <Button variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/cancellation-refunds', '_blank')}>
+            <Button type="button" variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/cancellation-refunds', '_blank')}>
               Cancellation Policy
             </Button>
             {" and "}
-            <Button variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/shipping-policy', '_blank')}>
+            <Button type="button" variant="link" className="p-0 h-auto text-xs text-primary" onClick={() => window.open('/shipping-policy', '_blank')}>
               Shipping Policy
             </Button>
             .

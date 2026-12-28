@@ -1,7 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Clock, CreditCard, AlertCircle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 export default function CancellationRefundsPage() {
   const navigate = useNavigate();
@@ -94,7 +94,7 @@ export default function CancellationRefundsPage() {
                     <li>Log in to your TurfTrack account</li>
                     <li>Go to "My Bookings" section</li>
                     <li>Find your booking and click "Cancel"</li>
-                    <li>Confirm cancellation and select refund method</li>
+                    <li>Confirm the cancellation</li>
                     <li>You'll receive a confirmation email</li>
                   </ol>
                 </div>
@@ -103,9 +103,8 @@ export default function CancellationRefundsPage() {
                   <div className="bg-muted/30 p-4 rounded-lg">
                     <p className="text-muted-foreground mb-2">If you're unable to cancel online, contact our support team:</p>
                     <ul className="space-y-1 text-sm">
-                      <li><strong>Phone:</strong> +91 98765 43210</li>
+                      <li><strong>Phone:</strong> +91 99473 59758</li>
                       <li><strong>Email:</strong> support@turftrack.com</li>
-                      <li><strong>WhatsApp:</strong> +91 98765 43210</li>
                     </ul>
                   </div>
                 </div>
@@ -124,7 +123,6 @@ export default function CancellationRefundsPage() {
                     <li><strong>Credit/Debit Cards:</strong> Refunded to original payment method within 5-7 business days</li>
                     <li><strong>UPI/Digital Wallets:</strong> Refunded to original payment method within 3-5 business days</li>
                     <li><strong>Net Banking:</strong> Refunded to original account within 5-7 business days</li>
-                    <li><strong>TurfTrack Wallet:</strong> Instant credit for future bookings (additional 5% bonus)</li>
                   </ul>
                 </div>
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">

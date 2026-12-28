@@ -1,7 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 export default function ShippingPolicyPage() {
   const navigate = useNavigate();
@@ -45,9 +45,7 @@ export default function ShippingPolicyPage() {
               </p>
               <ul className="list-disc list-inside space-y-2 text-muted-foreground">
                 <li>Booking confirmations are delivered instantly via email</li>
-                <li>SMS notifications are sent to registered mobile numbers</li>
                 <li>Digital receipts are available in your account dashboard</li>
-                <li>QR codes for facility access are provided immediately upon booking</li>
               </ul>
             </section>
 
@@ -69,7 +67,7 @@ export default function ShippingPolicyPage() {
               <div className="bg-muted/30 p-4 rounded-lg">
                 <p className="text-muted-foreground">
                   For digital services, delivery is instant upon successful payment processing. 
-                  You will receive confirmation via email and SMS within 2-3 minutes of booking.
+                  You will receive confirmation by email within 2-3 minutes of booking.
                 </p>
               </div>
             </section>
@@ -81,7 +79,7 @@ export default function ShippingPolicyPage() {
               </p>
               <div className="bg-muted/30 p-4 rounded-lg space-y-2">
                 <p><strong>Email:</strong> support@turftrack.com</p>
-                <p><strong>Phone:</strong> +91 98765 43210</p>
+                <p><strong>Phone:</strong> +91 99473 59758</p>
                 <p><strong>Hours:</strong> Monday to Sunday, 9:00 AM - 9:00 PM IST</p>
               </div>
             </section>

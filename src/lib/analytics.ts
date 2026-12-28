@@ -186,7 +186,7 @@ export function calculateAnalytics(bookings: Booking[], selectedMonth?: Date): A
     .map(([turfName, stats]) => ({
       turfName,
       revenue: stats.revenue,
-      percentage: (stats.revenue / totalRevenue) * 100
+      percentage: totalRevenue > 0 ? (stats.revenue / totalRevenue) * 100 : 0
     }))
     .sort((a, b) => b.revenue - a.revenue);
 

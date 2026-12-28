@@ -9,10 +9,10 @@ interface ErrorBoundaryState {
 }
 
 class ErrorBoundary extends React.Component<
-  React.PropsWithChildren<{}>,
+  React.PropsWithChildren,
   ErrorBoundaryState
 > {
-  constructor(props: React.PropsWithChildren<{}>) {
+  constructor(props: React.PropsWithChildren) {
     super(props);
     this.state = { hasError: false };
   }
@@ -44,7 +44,7 @@ class ErrorBoundary extends React.Component<
               <p className="text-muted-foreground">
                 The page encountered an error and couldn't load properly.
               </p>
-              {process.env.NODE_ENV === 'development' && this.state.error && (
+              {import.meta.env.DEV && this.state.error && (
                 <div className="text-left bg-gray-100 p-2 rounded text-xs overflow-auto max-h-32">
                   <pre>{this.state.error.message}</pre>
                 </div>

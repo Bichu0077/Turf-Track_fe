@@ -34,14 +34,20 @@ export function clearAuth() {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}, tokenOverride?: string | null): Promise<T> {
   let token = tokenOverride;
   if (typeof token === 'undefined') {
     token = loadAuth().token;
   }
   
-  // Construct full URL for API requests
-  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+  // Without VITE_API_URL, /api is forwarded by the dev server and by Netlify
+  const baseUrl = import.meta.env.VITE_API_URL || '';
   const fullUrl = path.startsWith('http') ? path : `${baseUrl}${path}`;
   
   const headers = new Headers(options.headers || {});
@@ -58,7 +64,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, tok
     } catch {
       // keep raw text
     }
-    throw new Error(msg || `HTTP ${res.status}`);
+    throw new ApiError(msg || `HTTP ${res.status}`, res.status);
   }
   return res.json();
 }

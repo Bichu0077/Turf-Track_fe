@@ -28,7 +28,10 @@ export const loadRazorpayScript = (): Promise<boolean> => {
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      script.remove(); // so that trying again loads it again
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
 };
@@ -60,79 +63,13 @@ export const initiatePayment = async (
     },
     modal: {
       ondismiss: () => {
-        onFailure(new Error('Payment cancelled by user'));
+        onFailure(new Error('Payment was not completed. You have not been charged.'));
       }
     }
   };
 
   const rzp = new window.Razorpay(options);
   rzp.open();
-};
-
-// Calculate cancellation eligibility
-export const canCancelBooking = (bookingDate: string, startTime: string): boolean => {
-  try {
-    if (!bookingDate || !startTime) return false;
-    
-    const now = new Date();
-    
-    // Handle both HH:mm and HH:mm:ss time formats
-    const cleanStartTime = startTime.split(':').slice(0, 2).join(':'); // Remove seconds if present
-    const bookingDateTime = new Date(`${bookingDate}T${cleanStartTime}:00`);
-    
-    // Check if date is valid
-    if (isNaN(bookingDateTime.getTime())) return false;
-    
-    const timeDiff = bookingDateTime.getTime() - now.getTime();
-    const hoursDiff = timeDiff / (1000 * 60 * 60);
-    
-    return hoursDiff >= 2; // Can cancel if more than 2 hours before booking
-  } catch (error) {
-    console.error('Error in canCancelBooking:', error);
-    return false;
-  }
-};
-
-// Calculate refund amount
-export const calculateRefundAmount = (
-  totalAmount: number, 
-  bookingDate: string, 
-  startTime: string
-): number => {
-  try {
-    if (!bookingDate || !startTime) return 0;
-    
-    const now = new Date();
-    
-    // Handle both HH:mm and HH:mm:ss time formats
-    const cleanStartTime = startTime.split(':').slice(0, 2).join(':'); // Remove seconds if present
-    const bookingDateTime = new Date(`${bookingDate}T${cleanStartTime}:00`);
-    
-    // Check if date is valid
-    if (isNaN(bookingDateTime.getTime())) return 0;
-    
-    const timeDiff = bookingDateTime.getTime() - now.getTime();
-    const hoursDiff = timeDiff / (1000 * 60 * 60);
-    
-    console.log('[calculateRefundAmount] Debug:', {
-      bookingDate,
-      originalStartTime: startTime,
-      cleanStartTime,
-      now: now.toISOString(),
-      bookingDateTime: bookingDateTime.toISOString(),
-      hoursDiff,
-      willGetRefund: hoursDiff >= 2,
-      refundAmount: hoursDiff >= 2 ? totalAmount : 0
-    });
-    
-    // More generous refund policy:
-    // - Full refund if more than 2 hours before booking
-    // - No refund if less than 2 hours before or in the past
-    return hoursDiff >= 2 ? totalAmount : 0;
-  } catch (error) {
-    console.error('Error calculating refund amount:', error);
-    return 0;
-  }
 };
 
 // Validate Razorpay configuration

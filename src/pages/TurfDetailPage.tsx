@@ -1,12 +1,14 @@
 import { Helmet } from "react-helmet-async";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router";
 import TimeSlotPicker from "@/components/turf/TimeSlotPicker";
 import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
-import { format, setHours, setMinutes, isSameDay } from "date-fns";
+import { format } from "date-fns";
 import { getTurfAvailability, createBooking } from "@/hooks/useBooking";
 import { apiRequest } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/errors";
+import { slotEnd } from "@/lib/slots";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { toast } from "sonner";
@@ -35,13 +37,10 @@ export default function TurfDetailPage() {
   useEffect(() => {
     (async () => {
       if (!id) {
-        console.log("No turf ID provided");
         return;
       }
       try {
-        console.log("Fetching turf with ID:", id);
         const data = await apiRequest<{ turf: Record<string, unknown> }>(`/api/turfs/${id}`);
-        console.log("Received turf data:", data);
         const t = data.turf;
         
         // Handle location safely - could be string or object
@@ -69,7 +68,6 @@ export default function TurfDetailPage() {
           owner: String(t.owner || ""),
 
         };
-        console.log("Mapped turf data:", mapped);
         setTurf(mapped);
       } catch (error) {
         console.error("Error fetching turf:", error);
@@ -88,9 +86,7 @@ export default function TurfDetailPage() {
         return;
       }
       try {
-        console.log('Fetching availability for:', turf.id, format(date, 'yyyy-MM-dd'));
         const booked = await getTurfAvailability(turf.id, format(date, 'yyyy-MM-dd'));
-        console.log('Booked times:', booked);
         setBookedTimes(booked);
       } catch (error) {
         console.error('Error fetching booked times:', error);
@@ -126,81 +122,42 @@ export default function TurfDetailPage() {
     );
   }
 
-  // Multi-slot selection logic
-  let startTime = "";
-  let endTime = "";
-  let duration = 0;
-  
-  if (selectedSlots.length > 0) {
-    // Sort selected slots to get proper start and end times
-    const sortedSlots = [...selectedSlots].sort((a, b) => {
-      const aMinutes = parseInt(a.split(':')[0]) * 60 + parseInt(a.split(':')[1]);
-      const bMinutes = parseInt(b.split(':')[0]) * 60 + parseInt(b.split(':')[1]);
-      return aMinutes - bMinutes;
-    });
-    
-    startTime = sortedSlots[0];
-    duration = sortedSlots.length;
-    
-    // Calculate end time by adding duration hours to start time
-    const startHour = parseInt(startTime.split(':')[0]);
-    const startMinute = parseInt(startTime.split(':')[1]);
-    const endHour = startHour + duration;
-    const endMinute = startMinute;
-    
-    if (endHour >= 24) {
-      endTime = `${(endHour - 24).toString().padStart(2, '0')}:${endMinute.toString().padStart(2, '0')}`;
-    } else {
-      endTime = `${endHour.toString().padStart(2, '0')}:${endMinute.toString().padStart(2, '0')}`;
-    }
-  }
+  // The picker only allows one unbroken run of slots
+  const duration = selectedSlots.length;
+  const startTime = selectedSlots[0] || "";
+  const endTime = duration > 0 ? slotEnd(selectedSlots[duration - 1]) : "";
   const isOwner = user && turf && turf.owner === user.id;
   const total = duration > 0 ? turf.pricePerHour * duration : 0;
 
   // Owner booking handler
   const handleOwnerBooking = async (data: OwnerBookingData) => {
-    if (!turf || !date) return;
+    if (!turf || !date || !user) return;
     
     try {
       setIsProcessing(true);
       
-      const booking = await createBooking({
+      await createBooking({
         turfId: turf.id,
         date: format(date, 'yyyy-MM-dd'),
         startTime,
         endTime,
-        totalAmount: 0,
-        userName: data.userName,
-        userEmail: data.userEmail,
-        userPhone: data.userPhone,
+        userName: user.name,
+        userEmail: user.email,
+        userPhone: user.phone,
         paymentMethod: 'owner',
         bookingType: data.bookingType,
         notes: data.notes
       });
 
-      toast('Owner booking confirmed successfully! No payment required.');
+      toast.success('Owner booking confirmed successfully! No payment required.');
       setShowOwnerBooking(false);
       navigate('/bookings');
     } catch (error) {
-      toast('Failed to create owner booking');
-      console.error('Owner booking error:', error);
+      toast.error(getErrorMessage(error, 'Failed to create owner booking'));
     } finally {
       setIsProcessing(false);
     }
   };
-
-  // Helper to format time as 12-hour with AM/PM
-  function format12HourRange(start: string, end: string) {
-    const [sh, sm] = start.split(":").map(Number);
-    const [eh, em] = end.split(":").map(Number);
-    const startDate = setMinutes(setHours(new Date(), sh), sm);
-    const endDate = setMinutes(setHours(new Date(), eh), em);
-    return `${format(startDate, "h:mm a")} - ${format(endDate, "h:mm a")}`;
-  }
-
-  // For disabling past slots
-  const now = new Date();
-  const isToday = date && isSameDay(date, now);
 
   return (
     <main className="container py-8">
@@ -249,7 +206,8 @@ export default function TurfDetailPage() {
                 operatingHours={turf.operatingHours}
                 bookedTimes={bookedTimes}
                 selectedDate={date || new Date()}
-                onSelect={slots => setSelectedSlots(Array.isArray(slots) ? slots : [slots])}
+                selectedSlots={selectedSlots}
+                onSelect={setSelectedSlots}
               />
               {duration > 0 && (
                 <div className="mt-2 text-primary font-semibold">

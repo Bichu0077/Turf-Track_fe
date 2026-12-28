@@ -1,188 +1,76 @@
 # TurfTrack Frontend
 
-Frontend application for **TurfTrack**, a turf booking and management platform with role-based experiences for users, admins, and super admins.
+Web app for booking sports turfs by the hour. Players find a turf, pick slots and pay online or at the turf. Turf owners manage their turfs and bookings, and a super admin oversees the platform and owner payouts.
 
-This project is built to support:
-- Turf discovery with search, pricing, and location filtering
-- Slot-based booking and checkout
-- Online (Razorpay) and cash payment paths
-- User authentication with OTP-based registration/recovery flows
-- Admin and Super Admin analytics dashboards
+The API is in a separate repository, [Turf_Track_be](https://github.com/Bichu0077/Turf_Track_be).
 
----
+## Features
 
-## Why this project is recruiter-friendly
+- **Players:** search by name, price or location, book consecutive slots, pay with Razorpay or cash, pay later, cancel with a refund up to 2 hours before, download receipts
+- **Turf owners:** add and edit turfs with a map, block slots for maintenance or events, see bookings and analytics
+- **Super admin:** platform overview, users, payments, CSV exports, owner payouts
+- **Accounts:** sign-up, password reset and email changes confirmed by an emailed code
 
-This repository demonstrates:
-- A production-style React + TypeScript architecture
-- Role-based access control in the UI layer
-- Real API integration patterns (auth, bookings, analytics, exports)
-- Payment gateway integration (Razorpay)
-- Component-driven UI design using shadcn/ui + Tailwind
-- Automated testing with Playwright and CI workflow support
+## Tech stack
 
----
+React 18, TypeScript, Vite, React Router 7, Tailwind CSS with shadcn/ui, React Hook Form with Zod, Recharts, Playwright.
 
-## Tech Stack
+## Getting started
 
-### Core
-- **React 18**
-- **TypeScript**
-- **Vite 5**
-- **React Router v6**
-
-### UI & Styling
-- **Tailwind CSS**
-- **shadcn/ui**
-- **Radix UI**
-- **Lucide Icons**
-- **Recharts** (analytics visualizations)
-
-### Data, Forms, Validation
-- **TanStack Query**
-- **React Hook Form**
-- **Zod**
-
-### Integrations
-- **Backend API** (via `VITE_API_URL`)
-- **Supabase** (`@supabase/supabase-js`)
-- **Razorpay Checkout**
-
-### Quality & Testing
-- **ESLint**
-- **Playwright** (browser-based automated test suites in this repo)
-- **GitHub Actions** (`.github/workflows/playwright.yml`)
-
----
-
-## Product Features
-
-- Discover turfs with text search, price range filtering, and location suggestions
-- View turf details, select date/time slots, and create bookings
-- Checkout flow with:
-  - cash payment option
-  - Razorpay online payment + verification flow
-- Auth flows:
-  - login/register
-  - OTP verification
-  - forgot password + reset
-- User account area:
-  - profile
-  - bookings
-  - cancellation/refund handling
-- Admin dashboards:
-  - booking/revenue analytics
-  - turf and booking management
-- Super Admin dashboard:
-  - platform-wide overview
-  - payments, users, turfs, fund transfer views
-  - export capabilities
-
----
-
-## Project Structure
-
-```text
-src/
-  components/        # Reusable UI and feature components
-  context/           # Shared context modules
-  hooks/             # Auth + booking hooks
-  lib/               # API helpers, analytics, formatting, integrations
-  pages/             # Route-level pages (user/admin/superadmin)
-  types/             # Shared TypeScript types
-tests/
-  unit/              # Fast browser tests focused on isolated UI pieces (buttons/forms/cards)
-  integration/       # Page and workflow-level browser tests across app routes/APIs
-```
-
----
-
-## Getting Started
-
-### 1) Prerequisites
-
-- **Node.js 20+** (LTS recommended)
-- **npm 9+**
-
-### 2) Install dependencies
+Needs Node.js 20 or newer, and the API running on port 3000.
 
 ```bash
 npm ci
-```
-
-### 3) Configure environment variables
-
-Create a `.env` file in the repository root:
-
-```env
-VITE_API_URL=http://localhost:3000
-VITE_SUPABASE_URL=your_supabase_url
-VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-VITE_RAZORPAY_KEY_ID=your_razorpay_key_id
-```
-
-### 4) Run the app
-
-```bash
+cp .env.example .env
 npm run dev
 ```
 
-Default local app URL: `http://localhost:8080`
+The app opens on http://localhost:8080 and forwards `/api` to http://localhost:3000.
 
----
+## Scripts
 
-## Available Scripts
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production into `dist/` |
+| `npm run lint` | Check with ESLint |
+| `npm run typecheck` | Check types |
+| `npm test` | Run all tests |
+| `npm run test:unit` | Test the booking time, slot and analytics logic |
+| `npm run test:integration` | Test the app in a browser |
 
-- `npm run dev` – start local development server
-- `npm run build` – create production build
-- `npm run preview` – preview production build locally
-- `npm run lint` – run ESLint
-- `npm run test:unit` – run the lighter Playwright browser suite (`tests/unit`)
-- `npm run test:integration` – run the broader Playwright workflow suite (`tests/integration`)
-- `npm run test:all` – run all Playwright tests
-- `npm run test:report:html` – generate HTML test report
+## Structure
 
-> Note: script names keep the repository’s existing convention (`test:unit` / `tests/unit`), but these are still browser-driven Playwright tests rather than pure in-process unit tests.
-
----
-
-## API & Runtime Notes
-
-- Vite dev server proxies `/api/*` to `http://localhost:3000`.
-- Netlify config also rewrites `/api/*` to backend endpoint:
-  `https://turf-track-be.vercel.app/:splat`
-- Auth token is persisted in local storage and used for API requests.
-- Role-gated routes are protected for user/admin/superadmin access.
-
----
-
-## Testing & CI
-
-Local testing:
-```bash
-npm run test:all
+```text
+src/
+  components/   Shared and feature components (ui/ is shadcn/ui)
+  hooks/        Sign-in state (useAuth) and booking API calls (useBooking)
+  lib/          API client, booking times, slot selection, Razorpay, analytics
+  pages/        One component per route; admin/ is for owners and the super admin
+tests/
+  support/      The mocked API, clock and Razorpay window used by the tests
+  unit/         Logic without a browser page
+  integration/  User journeys through the real app
 ```
 
-CI workflow (`.github/workflows/playwright.yml`) runs:
-1. `npm ci`
-2. `npx playwright install --with-deps`
-3. `npx playwright test`
+## Design notes
 
-If Playwright browser binaries are missing locally, run:
+- **Times are Indian time.** Turfs are in India, so `lib/bookingTime.ts` reads every booking time as UTC+5:30, whatever the visitor's device is set to.
+- **The server decides.** Prices, slot conflicts, refunds and permissions are all checked by the API. What the app shows is a preview.
+- **A booking is one unbroken run of slots.** `lib/slots.ts` keeps the selection that way.
+- **Online bookings are created after payment.** The app sends Razorpay's signed response to the API, which checks it and creates the booking.
+
+## Testing
+
+Tests run the real app in Chromium with the API and Razorpay mocked and the clock fixed, so they need no backend, keys or network. A request with no mocked reply, or an uncaught error in the page, fails the test.
+
 ```bash
-npx playwright install --with-deps
+npx playwright install chromium   # once
+npm test
 ```
 
----
+CI runs lint, type checks, the build, a dependency audit and all tests on every pull request.
 
-## Build & Deployment
+## Deployment
 
-Production build:
-```bash
-npm run build
-```
-
-Deployment targets:
-- Frontend can be hosted as a static Vite app (e.g., Netlify)
-- Backend API is consumed through `VITE_API_URL` and API rewrite rules
-
+Hosted on Netlify. `netlify.toml` forwards `/api/*` to the API. If the API's address changes, update it there.

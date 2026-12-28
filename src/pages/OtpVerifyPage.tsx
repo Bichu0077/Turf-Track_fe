@@ -1,23 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/auth";
+import { useAuth } from "@/hooks/useAuth";
 
 type Pending = {
-  name: string;
   email: string;
-  phone?: string;
-  password: string;
-  role?: "user" | "admin";
-  transactionId?: string;
+  transactionId: string;
 };
 
 export default function OtpVerifyPage() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { verifyRegistration, resendRegistrationOtp } = useAuth();
   const [pending, setPending] = useState<Pending | null>(null);
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
@@ -46,17 +43,11 @@ export default function OtpVerifyPage() {
 
     setLoading(true);
     try {
-      const payload: Record<string, string> = { otp, email: pending.email };
-      if (pending.transactionId) payload.transactionId = pending.transactionId;
-
-      const data = await apiRequest<{ message?: string }>("/api/auth/register/verify", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      await verifyRegistration(pending.transactionId, otp.trim());
 
       sessionStorage.removeItem("pendingRegistration");
-      toast({ title: "Account created", description: "You can now log in." });
-      navigate("/login");
+      toast({ title: "Account created", description: "Welcome to TurfTrack." });
+      navigate("/");
     } catch (err) {
       toast({ title: "Verification failed", description: err instanceof Error ? err.message : "Please try again", variant: "destructive" });
     } finally {
@@ -68,13 +59,7 @@ export default function OtpVerifyPage() {
     if (!pending) return;
     setLoading(true);
     try {
-      const payload: Record<string, string> = { email: pending.email };
-      if (pending.transactionId) payload.transactionId = pending.transactionId;
-
-      const data = await apiRequest<{ message?: string }>("/api/auth/register/resend", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      await resendRegistrationOtp(pending.transactionId);
       toast({ title: "OTP resent", description: "Check your email." });
     } catch (err) {
       toast({ title: "Resend failed", description: err instanceof Error ? err.message : "Please try again", variant: "destructive" });
@@ -97,8 +82,8 @@ export default function OtpVerifyPage() {
         <p className="text-sm">An OTP was sent to <strong>{pending.email}</strong>. Enter it below to complete registration.</p>
         <form onSubmit={verifyOtp} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">OTP</label>
-            <Input value={otp} onChange={(e) => setOtp(e.target.value)} />
+            <label htmlFor="otp" className="mb-1 block text-sm font-medium">OTP</label>
+            <Input id="otp" inputMode="numeric" autoComplete="one-time-code" value={otp} onChange={(e) => setOtp(e.target.value)} />
           </div>
 
           <div className="flex gap-2">

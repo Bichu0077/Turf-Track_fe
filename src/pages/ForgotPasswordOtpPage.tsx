@@ -1,6 +1,7 @@
+import { getErrorMessage } from "@/lib/errors";
 import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
@@ -64,10 +65,10 @@ export default function ForgotPasswordOtpPage() {
       });
       
       navigate("/reset-password");
-    } catch (error: any) {
+    } catch (error) {
       toast({ 
         title: "Verification failed", 
-        description: error.message || "Please try again", 
+        description: getErrorMessage(error), 
         variant: "destructive" 
       });
     } finally {
@@ -84,10 +85,10 @@ export default function ForgotPasswordOtpPage() {
         title: "OTP resent", 
         description: "Check your email for the new code." 
       });
-    } catch (error: any) {
+    } catch (error) {
       toast({ 
         title: "Resend failed", 
-        description: error.message || "Please try again", 
+        description: getErrorMessage(error), 
         variant: "destructive" 
       });
     } finally {
@@ -115,8 +116,8 @@ export default function ForgotPasswordOtpPage() {
 
         <form onSubmit={verifyOtp} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Reset Code</label>
-            <Input 
+            <label htmlFor="otp" className="mb-1 block text-sm font-medium">Reset Code</label>
+            <Input id="otp" 
               value={otp} 
               onChange={(e) => setOtp(e.target.value)}
               placeholder="Enter 6-digit code"

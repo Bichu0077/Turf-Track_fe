@@ -1,7 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 export default function TermsConditionsPage() {
   const navigate = useNavigate();
@@ -152,7 +152,7 @@ export default function TermsConditionsPage() {
               <h2 className="text-xl font-semibold mb-4">10. Contact Information</h2>
               <div className="bg-muted/30 p-4 rounded-lg space-y-2">
                 <p><strong>Email:</strong> legal@turftrack.com</p>
-                <p><strong>Phone:</strong> +91 98765 43210</p>
+                <p><strong>Phone:</strong> +91 99473 59758</p>
                 <p><strong>Address:</strong> TurfTrack Technologies Pvt Ltd, Bangalore, Karnataka, India</p>
               </div>
             </section>

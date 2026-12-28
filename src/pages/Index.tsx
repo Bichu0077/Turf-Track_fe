@@ -106,10 +106,8 @@ const Index = () => {
       if (selectedLocation) {
         url += `?lat=${selectedLocation.lat}&lon=${selectedLocation.lon}&radius=10`;
       }
-      console.log('[Index] Fetching turfs from:', url);
       try {
-        const data = await apiRequest<{ turfs: any[] }>(url);
-        console.log('[Index] Received turf data:', data);
+        const data = await apiRequest<{ turfs: (Turf & { _id?: string })[] }>(url);
         const mapped: Turf[] = (data.turfs || []).map((t) => ({
           id: t._id ?? t.id,
           name: t.name,
@@ -120,7 +118,6 @@ const Index = () => {
           operatingHours: { open: t.operatingHours?.open ?? "06:00", close: t.operatingHours?.close ?? "22:00" },
           amenities: Array.isArray(t.amenities) ? t.amenities : [],
         }));
-        console.log('[Index] Mapped turfs:', mapped);
         setTurfs(mapped);
       } catch (error) {
         console.error('[Index] Error fetching turfs:', error);
@@ -136,10 +133,11 @@ const Index = () => {
       // Location is now always a string from backend
       const locationText = t.location || "";
       
-      const matchQ = `${t.name} ${locationText} ${t.amenities.join(" ")}` // <-- use backticks here
+      const matchQ = `${t.name} ${locationText} ${t.amenities.join(" ")}`
   .toLowerCase()
   .includes(query.toLowerCase());
-      const matchP = t.pricePerHour >= price[0] && t.pricePerHour <= price[1];
+      const matchP = (price[0] === SLIDER_MIN || t.pricePerHour >= price[0]) &&
+        (price[1] === SLIDER_MAX || t.pricePerHour <= price[1]);
       return matchQ && matchP;
     });
   }, [turfs, query, price]);

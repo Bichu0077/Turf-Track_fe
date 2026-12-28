@@ -6,7 +6,6 @@ export async function createBooking(input: {
 	date: string; // yyyy-mm-dd
 	startTime: string; // HH:mm
 	endTime: string;   // HH:mm
-	totalAmount?: number;
 	userName: string;
 	userEmail: string;
 	userPhone?: string;
@@ -21,7 +20,6 @@ export async function createBooking(input: {
 			date: input.date,
 			startTime: input.startTime,
 			endTime: input.endTime,
-			totalAmount: input.totalAmount,
 			userName: input.userName,
 			userEmail: input.userEmail,
 			userPhone: input.userPhone,
@@ -38,7 +36,6 @@ export async function createBookingWithPayment(input: {
 	date: string; // yyyy-mm-dd
 	startTime: string; // HH:mm
 	endTime: string;   // HH:mm
-	totalAmount?: number;
 	userName: string;
 	userEmail: string;
 	userPhone?: string;
@@ -50,7 +47,6 @@ export async function createBookingWithPayment(input: {
 			date: input.date,
 			startTime: input.startTime,
 			endTime: input.endTime,
-			totalAmount: input.totalAmount,
 			userName: input.userName,
 			userEmail: input.userEmail,
 			userPhone: input.userPhone,
@@ -59,19 +55,7 @@ export async function createBookingWithPayment(input: {
 	return res;
 }
 
-export async function createPaymentOrder(input: {
-	bookingId: string;
-	amount: number;
-}): Promise<PaymentDetails> {
-	const res = await apiRequest<{ paymentDetails: PaymentDetails }>(`/api/payments/create-order`, {
-		method: 'POST',
-		body: JSON.stringify(input),
-	});
-	return res.paymentDetails;
-}
-
 export async function verifyPayment(input: {
-	bookingId?: string; // Optional for new bookings created during payment verification
 	razorpayResponse: RazorpayResponse;
 }): Promise<Booking> {
 	const res = await apiRequest<{ booking: Booking }>(`/api/payments/verify`, {
@@ -82,7 +66,7 @@ export async function verifyPayment(input: {
 }
 
 export async function payLater(bookingId: string): Promise<PaymentDetails> {
-	const res = await apiRequest<{ paymentDetails: PaymentDetails }>(`/api/bookings/${bookingId}/pay-later`, {
+	const res = await apiRequest<{ paymentDetails: PaymentDetails }>(`/api/payments/${bookingId}/pay-later`, {
 		method: 'POST',
 	});
 	return res.paymentDetails;
@@ -100,15 +84,8 @@ export async function cancelBooking(input: {
 }
 
 export async function getMyBookings(): Promise<Booking[]> {
-	console.log('[getMyBookings] Starting API call to /api/bookings/mine');
-	try {
-		const res = await apiRequest<{ bookings: Booking[] }>(`/api/bookings/mine`);
-		console.log('[getMyBookings] API response:', res);
-		return res.bookings || [];
-	} catch (error) {
-		console.error('[getMyBookings] API error:', error);
-		throw error;
-	}
+	const res = await apiRequest<{ bookings: Booking[] }>(`/api/bookings/mine`);
+	return res.bookings || [];
 }
 
 export async function getAllBookings(): Promise<Booking[]> {

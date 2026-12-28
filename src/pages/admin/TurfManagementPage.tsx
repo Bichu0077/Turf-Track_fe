@@ -23,26 +23,37 @@ import {
   Activity
 } from "lucide-react";
 import { useEffect, useState, useRef, useMemo } from "react";
+import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/errors";
+import { toast } from "sonner";
 
-// Declare Leaflet on window for TypeScript
+// The parts of Leaflet used here. It is loaded from a CDN, so it has no types of its own.
+interface LeafletLayer {
+  addTo(map: LeafletMap): LeafletLayer;
+}
+interface LeafletMap {
+  setView(center: [number, number], zoom: number): LeafletMap;
+  removeLayer(layer: LeafletLayer): void;
+  on(event: 'click', handler: (e: { latlng: { lat: number; lng: number } }) => void): void;
+  remove(): void;
+}
 declare global {
   interface Window {
-    L: any;
+    L?: {
+      map(element: HTMLElement): LeafletMap;
+      marker(position: [number, number]): LeafletLayer;
+      tileLayer(url: string, options: { attribution: string }): LeafletLayer;
+    };
   }
 }
 
 // Types for better type safety
-interface TurfLocation {
-  address: string;
-  latitude: number;
-  longitude: number;
-}
-
 interface Turf {
   _id: string;
   name: string;
-  location: string | TurfLocation; // Support both old string and new object format
+  location: string;
+  locationCoordinates?: { address: string; latitude: number | null; longitude: number | null };
   pricePerHour: number;
   amenities: string[];
   operatingHours: {
@@ -72,44 +83,41 @@ export default function TurfManagementPage() {
   const [open, setOpen] = useState("06:00");
   const [close, setClose] = useState("22:00");
   const [amenities, setAmenities] = useState("");
+  const [description, setDescription] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>("");
   
   // Map states
   const mapRef = useRef<HTMLDivElement>(null);
-  const mapInstanceRef = useRef<any>(null);
-  const markerRef = useRef<any>(null);
+  const mapInstanceRef = useRef<LeafletMap | null>(null);
+  const markerRef = useRef<LeafletLayer | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
 
   // Load Leaflet dynamically and ensure it's available before using
-  const loadLeaflet = async () => {
-    if (typeof window !== 'undefined') {
-      if (!('L' in window)) {
-        // Load Leaflet CSS only if not already loaded
-        if (!document.querySelector('link[href*="leaflet"]')) {
-          const link = document.createElement('link');
-          link.rel = 'stylesheet';
-          link.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';
-          document.head.appendChild(link);
-        }
-        // Load Leaflet JS only if not already loaded
-        if (!document.querySelector('script[src*="leaflet"]')) {
-          const script = document.createElement('script');
-          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
-          script.onload = () => {
-            setMapLoaded(true);
-          };
-          document.head.appendChild(script);
-        }
-      } else {
-        setMapLoaded(true);
-      }
+  const loadLeaflet = () => {
+    if (window.L) {
+      setMapLoaded(true);
+      return;
     }
+    if (!document.querySelector('link[href*="leaflet"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';
+      document.head.appendChild(link);
+    }
+    // The script may still be loading from an earlier visit to this page
+    let script = document.querySelector<HTMLScriptElement>('script[src*="leaflet"]');
+    if (!script) {
+      script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+      document.head.appendChild(script);
+    }
+    script.addEventListener('load', () => setMapLoaded(true));
   };
 
   // Initialize map
   const initializeMap = () => {
-    if (!mapLoaded || !mapRef.current || !(window as any).L) return;
+    if (!mapLoaded || !mapRef.current || !window.L) return;
 
     // Default to India center
     const defaultLat = 20.5937;
@@ -122,7 +130,7 @@ export default function TurfManagementPage() {
       markerRef.current = null;
     }
 
-    const L = (window as any).L;
+    const L = window.L;
     const map = L.map(mapRef.current).setView([defaultLat, defaultLng], 5);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -130,7 +138,7 @@ export default function TurfManagementPage() {
     }).addTo(map);
 
     // Add click event to map
-    map.on('click', (e: any) => {
+    map.on('click', (e) => {
       const { lat, lng } = e.latlng;
       setSelectedCoords({ lat, lng });
 
@@ -230,6 +238,7 @@ export default function TurfManagementPage() {
     setOpen("06:00");
     setClose("22:00");
     setAmenities("");
+    setDescription("");
     setImageFile(null);
     // Clean up blob URL if it exists
     if (imagePreview && imagePreview.startsWith('blob:')) {
@@ -249,14 +258,11 @@ export default function TurfManagementPage() {
 
   const populateForm = (turf: Turf) => {
     setName(turf.name);
-    // Handle both old string format and new object format
-    if (typeof turf.location === 'string') {
-      setLocation(turf.location);
-      setSelectedCoords(null);
-    } else {
-      setLocation(turf.location.address);
-      setSelectedCoords({ lat: turf.location.latitude, lng: turf.location.longitude });
-    }
+    setLocation(turf.location);
+    const { latitude, longitude } = turf.locationCoordinates ?? {};
+    const coords = latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null;
+    setSelectedCoords(coords);
+    setDescription(turf.description || "");
     setPricePerHour(turf.pricePerHour);
     setOpen(turf.operatingHours.open);
     setClose(turf.operatingHours.close);
@@ -266,13 +272,13 @@ export default function TurfManagementPage() {
     setImagePreview(turf.images?.[0] || '');
     setEditingTurf(turf);
     // If map is loaded and ref exists, show marker at turf location
-    if (mapLoaded && mapInstanceRef.current && selectedCoords) {
-      const L = (window as any).L;
-      mapInstanceRef.current.setView([selectedCoords.lat, selectedCoords.lng], 15);
+    if (mapLoaded && mapInstanceRef.current && window.L && coords) {
+      const L = window.L;
+      mapInstanceRef.current.setView([coords.lat, coords.lng], 15);
       if (markerRef.current) {
         mapInstanceRef.current.removeLayer(markerRef.current);
       }
-      markerRef.current = L.marker([selectedCoords.lat, selectedCoords.lng]).addTo(mapInstanceRef.current);
+      markerRef.current = L.marker([coords.lat, coords.lng]).addTo(mapInstanceRef.current);
     }
   };
 
@@ -301,18 +307,10 @@ export default function TurfManagementPage() {
     };
   }, [imagePreview]);
 
-  // Get location display text - moved here to be available for useMemo hooks
-  const getLocationDisplay = (turfLocation: string | TurfLocation): string => {
-    if (typeof turfLocation === 'string') {
-      return turfLocation;
-    }
-    return turfLocation.address;
-  };
-
   // Filter turfs based on search
   const filteredTurfs = useMemo(() => {
     return turfs.filter(turf => {
-      const locationText = getLocationDisplay(turf.location);
+      const locationText = turf.location;
       const amenitiesText = Array.isArray(turf.amenities) ? turf.amenities.join(' ') : '';
       
       return (
@@ -339,13 +337,6 @@ export default function TurfManagementPage() {
     
     setLoading(true);
     try {
-      let imageUrl = '';
-      
-      // Use base64 image data if available
-      if (imagePreview) {
-        imageUrl = imagePreview; // This is already base64 data URL
-      }
-      
       const payload = {
         name,
         location: selectedCoords ? {
@@ -353,8 +344,9 @@ export default function TurfManagementPage() {
           latitude: selectedCoords.lat,
           longitude: selectedCoords.lng
         } : location, // Fallback to string if no coordinates
-        description: "",
-        images: imageUrl ? [imageUrl] : [],
+        description,
+        // Left out when unchanged, so the saved images are kept
+        ...(imageFile || !editingTurf ? { images: imagePreview ? [imagePreview] : [] } : {}),
         pricePerHour: Number(pricePerHour),
         operatingHours: { open, close },
         amenities: amenities
@@ -378,6 +370,9 @@ export default function TurfManagementPage() {
       resetForm();
       setShowForm(false);
       await fetchMine();
+      toast.success("Turf saved");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Failed to save the turf"));
     } finally {
       setLoading(false);
     }
@@ -393,8 +388,7 @@ export default function TurfManagementPage() {
       });
       await fetchMine();
     } catch (error) {
-      console.error('Error deleting turf:', error);
-      alert('Error deleting turf');
+      toast.error(getErrorMessage(error, "Failed to delete the turf"));
     } finally {
       setLoading(false);
     }
@@ -416,13 +410,13 @@ export default function TurfManagementPage() {
     if (file) {
       // Validate file type
       if (!file.type.includes('jpeg') && !file.type.includes('jpg')) {
-        alert('Please select a JPG file only');
+        toast.error('Please select a JPG file only');
         return;
       }
       
       // Validate file size (limit to 5MB)
       if (file.size > 5 * 1024 * 1024) {
-        alert('File size should be less than 5MB');
+        toast.error('File size should be less than 5MB');
         return;
       }
       
@@ -434,7 +428,7 @@ export default function TurfManagementPage() {
         setImagePreview(base64String); // This will be the base64 data URL
       };
       reader.onerror = () => {
-        alert('Error reading file');
+        toast.error('Error reading file');
       };
       reader.readAsDataURL(file);
     }
@@ -451,8 +445,8 @@ export default function TurfManagementPage() {
             <CardTitle className="text-lg">{turf.name}</CardTitle>
             <div className="flex items-center gap-1 text-sm text-muted-foreground mt-1">
               <MapPin className="w-4 h-4" />
-              <span className="truncate max-w-[200px]" title={getLocationDisplay(turf.location)}>
-                {getLocationDisplay(turf.location)}
+              <span className="truncate max-w-[200px]" title={turf.location}>
+                {turf.location}
               </span>
             </div>
           </div>
@@ -653,14 +647,15 @@ export default function TurfManagementPage() {
             
             <form onSubmit={onSubmit} className="grid gap-4 md:grid-cols-2">
               <div>
-                <label className="mb-1 block text-sm font-medium">Name *</label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} required />
+                <label htmlFor="turf-name" className="mb-1 block text-sm font-medium">Name *</label>
+                <Input id="turf-name" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
               
               <div>
-                <label className="mb-1 block text-sm font-medium">Price per hour *</label>
-                <Input 
+                <label htmlFor="turf-price-per-hour" className="mb-1 block text-sm font-medium">Price per hour *</label>
+                <Input id="turf-price-per-hour" 
                   type="number" 
+                  min={1}
                   value={pricePerHour} 
                   onChange={(e) => setPricePerHour(e.target.value === "" ? "" : Number(e.target.value))} 
                   required
@@ -669,23 +664,28 @@ export default function TurfManagementPage() {
               
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Open</label>
-                  <Input type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
+                  <label htmlFor="turf-open" className="mb-1 block text-sm font-medium">Open</label>
+                  <Input id="turf-open" type="time" value={open} onChange={(e) => setOpen(e.target.value)} />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium">Close</label>
-                  <Input type="time" value={close} onChange={(e) => setClose(e.target.value)} />
+                  <label htmlFor="turf-close" className="mb-1 block text-sm font-medium">Close</label>
+                  <Input id="turf-close" type="time" value={close} onChange={(e) => setClose(e.target.value)} />
                 </div>
               </div>
               
               <div className="md:col-span-2">
-                <label className="mb-1 block text-sm font-medium">Amenities (comma separated)</label>
-                <Input placeholder="Parking, Washrooms, Floodlights" value={amenities} onChange={(e) => setAmenities(e.target.value)} />
+                <label htmlFor="turf-amenities" className="mb-1 block text-sm font-medium">Amenities (comma separated)</label>
+                <Input id="turf-amenities" placeholder="Parking, Washrooms, Floodlights" value={amenities} onChange={(e) => setAmenities(e.target.value)} />
               </div>
               
               <div className="md:col-span-2">
-                <label className="mb-1 block text-sm font-medium">Turf Image (JPG only)</label>
-                <Input 
+                <label htmlFor="turf-description" className="mb-1 block text-sm font-medium">Description</label>
+                <Textarea id="turf-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+              </div>
+              
+              <div className="md:col-span-2">
+                <label htmlFor="turf-turf-image" className="mb-1 block text-sm font-medium">Turf Image (JPG only)</label>
+                <Input id="turf-turf-image" 
                   type="file" 
                   accept=".jpg,.jpeg,image/jpeg"
                   onChange={handleImageChange}
@@ -708,12 +708,15 @@ export default function TurfManagementPage() {
               
               {/* Location Section */}
               <div className="md:col-span-2">
-                <label className="mb-1 block text-sm font-medium">Location *</label>
+                <label htmlFor="turf-location" className="mb-1 block text-sm font-medium">Location *</label>
                 <div className="mb-2 flex gap-2">
-                  <Input 
+                  <Input id="turf-location" 
                     placeholder="Search location or click on map"
                     value={location}
-                    onChange={(e) => setLocation(e.target.value)}
+                    onChange={(e) => {
+                      setLocation(e.target.value);
+                      setSelectedCoords(null); // the old map position no longer matches
+                    }}
                     className="flex-1"
                     required
                   />
@@ -753,7 +756,7 @@ export default function TurfManagementPage() {
                   {loading ? "Saving..." : (editingTurf ? "Update Turf" : "Create Turf")}
                 </Button>
                 {editingTurf && (
-                  <Button type="button" variant="secondary" onClick={resetForm}>
+                  <Button type="button" variant="secondary" onClick={() => { resetForm(); setShowForm(false); }}>
                     Cancel
                   </Button>
                 )}
@@ -859,13 +862,13 @@ export default function TurfManagementPage() {
                   <div className="p-4 border rounded-lg space-y-2">
                     <div>
                       <label className="text-sm font-medium text-muted-foreground">Address</label>
-                      <p className="font-medium">{getLocationDisplay(viewTurf.location)}</p>
+                      <p className="font-medium">{viewTurf.location}</p>
                     </div>
-                    {typeof viewTurf.location === 'object' && (
+                    {viewTurf.locationCoordinates?.latitude != null && viewTurf.locationCoordinates.longitude != null && (
                       <div>
                         <label className="text-sm font-medium text-muted-foreground">Coordinates</label>
                         <p className="font-mono text-sm">
-                          {viewTurf.location.latitude.toFixed(6)}, {viewTurf.location.longitude.toFixed(6)}
+                          {viewTurf.locationCoordinates.latitude.toFixed(6)}, {viewTurf.locationCoordinates.longitude.toFixed(6)}
                         </p>
                       </div>
                     )}

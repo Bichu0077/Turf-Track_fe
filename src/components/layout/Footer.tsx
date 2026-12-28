@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 
@@ -13,7 +13,7 @@ export default function Footer() {
           <div className="md:col-span-2">
             <Link to="/" className="flex items-center gap-2 mb-4">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-primary">
-                <img src="/favicon.ico" alt="" className="h-full w-full object-contain" />
+                <img src="/logo.png" alt="" className="h-full w-full object-contain" />
               </span>
               <span className="font-semibold text-lg">TurfTrack</span>
             </Link>
