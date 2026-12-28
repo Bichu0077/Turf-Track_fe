@@ -73,7 +73,4 @@ export type BookingType = 'customer' | 'owner' | 'maintenance' | 'event';
 export interface OwnerBookingData {
   bookingType: BookingType;
   notes: string;
-  userName: string;
-  userEmail: string;
-  userPhone: string;
 }

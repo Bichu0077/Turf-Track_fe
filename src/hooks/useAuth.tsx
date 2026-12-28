@@ -1,10 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { AuthState, AuthUser, clearAuth, loadAuth, saveAuth, apiRequest } from '@/lib/auth';
+import { AuthState, AuthUser, clearAuth, loadAuth, saveAuth, apiRequest, ApiError } from '@/lib/auth';
 
 interface AuthContextValue extends AuthState {
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, phone: string, password: string, role?: 'user' | 'admin') => Promise<void>;
-  registerStart: (name: string, email: string, phone: string, password: string, role?: 'user' | 'admin') => Promise<{ transactionId: string; email: string }>;
   verifyRegistration: (transactionId: string, code: string) => Promise<void>;
   resendRegistrationOtp: (transactionId: string) => Promise<void>;
   forgotPassword: (email: string) => Promise<{ transactionId: string; email: string }>;
@@ -35,22 +33,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.removeItem('user');
           localStorage.setItem('tms_migration_clear_1', '1');
         }
-      } catch {}
+      } catch {
+        // storage is unavailable, so there is nothing to clear
+      }
 
       // Always fetch user from backend if token exists
       if (state.token) {
         try {
           const data = await apiRequest<{ user: AuthUser }>('/api/auth/me', {}, state.token);
-          console.log('[Auth] Successfully fetched user:', data.user);
           setState((s) => ({ ...s, user: data.user }));
         } catch (err) {
-          console.error('[Auth] Error fetching /api/auth/me:', err);
-          console.log('[Auth] Clearing invalid auth');
-          setState({ user: null, token: null });
-          clearAuth();
+          // Only a rejected token signs the user out, not a network or server problem
+          if (err instanceof ApiError && err.status === 401) {
+            setState({ user: null, token: null });
+            clearAuth();
+          } else {
+            console.error('[Auth] Could not load the user:', err);
+          }
         }
-      } else {
-        console.log('[Auth] No token found, user will need to login');
       }
       setInitialized(true);
     })();
@@ -65,23 +65,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password })
     });
     setState({ token: data.token, user: null }); // user will be fetched by effect
-  }
-
-  async function register(name: string, email: string, phone: string, password: string, role: 'user' | 'admin' = 'user') {
-    const data = await apiRequest<{ token: string; user: AuthUser }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, phone, password, role })
-    });
-    setState({ token: data.token, user: null }); // user will be fetched by effect
-  }
-
-  async function registerStart(name: string, email: string, phone: string, password: string, role: 'user' | 'admin' = 'user') {
-    const data = await apiRequest<{ transactionId: string; email: string; expiresInSeconds: number }>('/api/auth/register/start', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, phone, password, role })
-    });
-    // Do not set auth state yet; wait for OTP verification
-    return { transactionId: data.transactionId, email: data.email };
   }
 
   async function verifyRegistration(transactionId: string, code: string) {
@@ -140,11 +123,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, user: data.user }));
   }
 
+  // The functions only depend on state, and are recreated with it
   const value = useMemo<AuthContextValue>(() => ({ 
     ...state, 
     login, 
-    register, 
-    registerStart, 
     verifyRegistration, 
     resendRegistrationOtp, 
     forgotPassword,
@@ -153,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     resendForgotPasswordOtp,
     logout, 
     refreshMe 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [state]);
 
   if (!initialized) {
@@ -169,6 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');

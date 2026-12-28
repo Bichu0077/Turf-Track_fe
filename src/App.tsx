@@ -1,35 +1,37 @@
+import { lazy, Suspense } from "react";
 import { Helmet, HelmetProvider } from "react-helmet-async";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
-import TurfDetailPage from "./pages/TurfDetailPage";
-import BookingPage from "./pages/BookingPage";
-import LoginPage from "./pages/LoginPage";
-import RegisterPage from "./pages/RegisterPage";
-import OtpVerifyPage from "./pages/OtpVerifyPage";
-import ForgotPasswordPage from "./pages/ForgotPasswordPage";
-import ForgotPasswordOtpPage from "./pages/ForgotPasswordOtpPage";
-import ResetPasswordPage from "./pages/ResetPasswordPage";
-import ProfilePage from "./pages/ProfilePage";
-import UserBookingsPage from "./pages/UserBookingsPage";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import SuperAdminDashboard from "./pages/admin/SuperAdminDashboard";
-import TurfManagementPage from "./pages/admin/TurfManagementPage";
-import BookingManagementPage from "./pages/admin/BookingManagementPage";
-import CheckoutPage from "./pages/CheckoutPage";
-import ShippingPolicyPage from "./pages/ShippingPolicyPage";
-import TermsConditionsPage from "./pages/TermsConditionsPage";
-import CancellationRefundsPage from "./pages/CancellationRefundsPage";
 import { AuthProvider } from "@/hooks/useAuth";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import SuperAdminRedirect from "@/components/SuperAdminRedirect";
 import ErrorBoundary from "@/components/ErrorBoundary";
+
+// Loaded when first visited, to keep the home page small
+const TurfDetailPage = lazy(() => import("./pages/TurfDetailPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const OtpVerifyPage = lazy(() => import("./pages/OtpVerifyPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/ForgotPasswordPage"));
+const ForgotPasswordOtpPage = lazy(() => import("./pages/ForgotPasswordOtpPage"));
+const ResetPasswordPage = lazy(() => import("./pages/ResetPasswordPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const UserBookingsPage = lazy(() => import("./pages/UserBookingsPage"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const SuperAdminDashboard = lazy(() => import("./pages/admin/SuperAdminDashboard"));
+const TurfManagementPage = lazy(() => import("./pages/admin/TurfManagementPage"));
+const BookingManagementPage = lazy(() => import("./pages/admin/BookingManagementPage"));
+const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
+const ShippingPolicyPage = lazy(() => import("./pages/ShippingPolicyPage"));
+const TermsConditionsPage = lazy(() => import("./pages/TermsConditionsPage"));
+const CancellationRefundsPage = lazy(() => import("./pages/CancellationRefundsPage"));
 
 const queryClient = new QueryClient();
 
@@ -50,6 +52,7 @@ const App = () => (
               <SuperAdminRedirect />
               <Navbar />
               <ErrorBoundary>
+                <Suspense fallback={<main className="container py-16 text-center text-muted-foreground">Loading...</main>}>
                 <Routes>
                   <Route path="/" element={<Index />} />
                   <Route path="/turfs/:id" element={<TurfDetailPage />} />
@@ -62,7 +65,6 @@ const App = () => (
 
                   {/* Protected booking routes */}
                   <Route element={<ProtectedRoute roles={["user", "admin", "superadmin"]} />}>
-                    <Route path="/booking" element={<BookingPage />} />
                     <Route path="/checkout" element={<CheckoutPage />} />
                   </Route>
                   
@@ -91,6 +93,7 @@ const App = () => (
                   {/* Catch-all */}
                   <Route path="*" element={<NotFound />} />
                 </Routes>
+                </Suspense>
               </ErrorBoundary>
               <Footer />
             </AuthProvider>

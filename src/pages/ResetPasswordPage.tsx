@@ -1,5 +1,6 @@
+import { getErrorMessage } from "@/lib/errors";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -64,10 +65,10 @@ export default function ResetPasswordPage() {
       });
       
       navigate("/login");
-    } catch (error: any) {
+    } catch (error) {
       toast({ 
         title: "Failed to reset password", 
-        description: error.message || "Please try again", 
+        description: getErrorMessage(error), 
         variant: "destructive" 
       });
     } finally {
@@ -95,8 +96,8 @@ export default function ResetPasswordPage() {
         
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">New Password</label>
-            <Input 
+            <label htmlFor="newPassword" className="mb-1 block text-sm font-medium">New Password</label>
+            <Input id="newPassword" 
               {...register('newPassword')} 
               type="password"
               placeholder="Enter new password"
@@ -107,8 +108,8 @@ export default function ResetPasswordPage() {
           </div>
           
           <div>
-            <label className="mb-1 block text-sm font-medium">Confirm Password</label>
-            <Input 
+            <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium">Confirm Password</label>
+            <Input id="confirmPassword" 
               {...register('confirmPassword')} 
               type="password"
               placeholder="Confirm new password"

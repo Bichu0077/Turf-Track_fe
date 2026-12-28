@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,7 +20,6 @@ const schema = z.object({
   email: z.string().email(),
   phone: z.string().min(8),
   password: z.string().min(6),
-  role: z.enum(["user"]).default("user"),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -57,8 +56,8 @@ export default function RegisterPage() {
         setCheckingEmail(true);
         const q = encodeURIComponent(debouncedEmail.trim());
         // Use apiRequest helper so production uses VITE_API_URL (not relative /api which only works with dev proxy)
-        const data = await apiRequest<{ available?: boolean }>(`/api/auth/email-available?email=${q}`, { method: 'GET', signal: ctrl.signal }).catch(() => ({}));
-        if (!ignore) setEmailAvailable(Boolean((data as { available?: boolean }).available));
+        const data = await apiRequest<{ available?: boolean }>(`/api/auth/email-available?email=${q}`, { method: 'GET', signal: ctrl.signal });
+        if (!ignore) setEmailAvailable(data.available ?? null);
       } catch {
         if (!ignore) setEmailAvailable(null);
       } finally {
@@ -85,8 +84,8 @@ export default function RegisterPage() {
         body: JSON.stringify(values),
       });
 
-      // server should return a transactionId (or similar) — include it in pending storage
-      const pending = { ...values, transactionId: data?.transactionId, email: data?.email ?? values.email };
+      // The password stays on the server; only what the next page needs is kept here
+      const pending = { transactionId: data.transactionId, email: data.email ?? values.email };
       sessionStorage.setItem("pendingRegistration", JSON.stringify(pending));
       toast({ title: "OTP sent", description: "Check your email for the verification code." });
       navigate("/verify-otp");
@@ -111,15 +110,15 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Name</label>
-            <Input {...register("name")} />
+            <label htmlFor="name" className="mb-1 block text-sm font-medium">Name</label>
+            <Input id="name" {...register("name")} />
             {errors.name && <p className="text-sm text-destructive mt-1">{errors.name.message}</p>}
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">Email</label>
+            <label htmlFor="email" className="mb-1 block text-sm font-medium">Email</label>
             <div className="relative">
-              <Input type="email" {...register("email")} className={
+              <Input id="email" type="email" {...register("email")} className={
                 debouncedEmail && !emailFormatOk ? "pr-9 border-red-500" :
                 emailAvailable === true ? "pr-9 border-green-500" :
                 emailAvailable === false ? "pr-9 border-red-500" : undefined
@@ -134,6 +133,9 @@ export default function RegisterPage() {
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-red-600" aria-label="email taken">✖</span>
               )}
             </div>
+            {!debouncedEmail && errors.email && (
+              <p className="text-sm text-destructive mt-1">{errors.email.message}</p>
+            )}
             {debouncedEmail && !emailFormatOk && (
               <p className="text-sm text-red-600 mt-1">Incorrect email format</p>
             )}
@@ -146,19 +148,18 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">Phone</label>
-            <Input {...register("phone")} />
+            <label htmlFor="phone" className="mb-1 block text-sm font-medium">Phone</label>
+            <Input id="phone" {...register("phone")} />
             {errors.phone && <p className="text-sm text-destructive mt-1">{errors.phone.message}</p>}
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium">Password</label>
-            <Input type="password" {...register("password")} />
+            <label htmlFor="password" className="mb-1 block text-sm font-medium">Password</label>
+            <Input id="password" type="password" {...register("password")} />
             {errors.password && <p className="text-sm text-destructive mt-1">{errors.password.message}</p>}
           </div>
 
           {/* Role is automatically set to "user" - Admin privileges assigned manually via Supabase */}
-          <input {...register("role")} type="hidden" value="user" />
 
           {(() => {
             // Allow the form to be submitted so Playwright can exercise validation

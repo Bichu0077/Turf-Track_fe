@@ -14,7 +14,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrencyINR } from "@/lib/format";
-import { canCancelBooking, calculateRefundAmount } from "@/lib/razorpay";
+import { formatTimeUntil, hoursUntilStart, REFUND_WINDOW_HOURS } from "@/lib/bookingTime";
 import { 
   XCircle, 
   AlertTriangle, 
@@ -41,50 +41,16 @@ export function CancellationDialog({
 }: CancellationDialogProps) {
   const [reason, setReason] = useState("");
   
-  // Check if booking is in the future
-  const now = new Date();
-  
-  // Handle both HH:mm and HH:mm:ss time formats
-  const cleanStartTime = booking.startTime.split(':').slice(0, 2).join(':'); // Remove seconds if present
-  const bookingDateTime = new Date(`${booking.bookingDate}T${cleanStartTime}:00`);
-  
-  console.log('[CancellationDialog] Debug time parsing:', {
-    originalStartTime: booking.startTime,
-    cleanStartTime,
-    bookingDate: booking.bookingDate,
-    bookingDateTime: bookingDateTime.toISOString(),
-    now: now.toISOString(),
-    isValid: !isNaN(bookingDateTime.getTime()),
-    paymentStatus: booking.paymentStatus
-  });
-  
-  const timeDiff = bookingDateTime.getTime() - now.getTime();
-  const hoursDiff = timeDiff / (1000 * 60 * 60);
+  const hoursDiff = hoursUntilStart(booking);
   
   // Can only cancel future bookings (not past ones)
-  const isInFuture = bookingDateTime > now && !isNaN(bookingDateTime.getTime());
-  const canCancel = isInFuture;
+  const canCancel = hoursDiff > 0;
   
   // Refunds only apply to completed payments, and only if within refund window
   const isPaymentCompleted = booking.paymentStatus === 'completed';
-  const isWithinRefundWindow = hoursDiff >= 2;
+  const isWithinRefundWindow = hoursDiff >= REFUND_WINDOW_HOURS;
   const refundAmount = isPaymentCompleted && isWithinRefundWindow ? booking.totalAmount : 0;
   const willGetRefund = refundAmount > 0;
-
-  // Calculate time until booking
-  const getTimeUntilBooking = () => {
-    const now = new Date();
-    const bookingDateTime = new Date(`${booking.bookingDate}T${booking.startTime}:00`);
-    const timeDiff = bookingDateTime.getTime() - now.getTime();
-    const hoursDiff = timeDiff / (1000 * 60 * 60);
-    
-    if (hoursDiff < 1) {
-      const minutesDiff = Math.floor(timeDiff / (1000 * 60));
-      return `${minutesDiff} minutes`;
-    } else {
-      return `${Math.floor(hoursDiff)} hours`;
-    }
-  };
 
   const handleCancel = () => {
     onCancel(reason);
@@ -123,7 +89,7 @@ export function CancellationDialog({
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm">
               <Clock className="w-4 h-4 text-muted-foreground" />
-              <span>Time until booking: {getTimeUntilBooking()}</span>
+              <span>Time until booking: {formatTimeUntil(booking)}</span>
             </div>
 
             {canCancel ? (
@@ -208,7 +174,7 @@ export function CancellationDialog({
           <Button 
             variant="destructive"
             onClick={handleCancel}
-            disabled={isProcessing}
+            disabled={isProcessing || !canCancel}
             className="w-full sm:w-auto"
           >
             {isProcessing ? (

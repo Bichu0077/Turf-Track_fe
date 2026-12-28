@@ -35,10 +35,7 @@ export default function OwnerBookingForm({
     
     onSubmit({
       bookingType,
-      notes,
-      userName: 'Owner',
-      userEmail: 'owner@turf.com',
-      userPhone: ''
+      notes
     });
   };
 

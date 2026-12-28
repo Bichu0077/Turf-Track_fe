@@ -1,11 +1,12 @@
 import { Helmet } from "react-helmet-async";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/errors";
 import { useAuth } from "@/hooks/useAuth";
 
 const schema = z.object({
@@ -28,7 +29,7 @@ export default function LoginPage() {
         navigate('/');
       })
       .catch((e) => {
-        toast({ title: 'Login failed', description: 'Invalid credentials', variant: 'destructive' });
+        toast({ title: 'Login failed', description: getErrorMessage(e), variant: 'destructive' });
       });
   }
 
@@ -43,13 +44,13 @@ export default function LoginPage() {
         <h1 className="text-2xl font-semibold">Login</h1>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Email</label>
-            <Input type="email" {...register('email')} />
+            <label htmlFor="email" className="mb-1 block text-sm font-medium">Email</label>
+            <Input id="email" type="email" {...register('email')} />
             {errors.email && <p className="text-sm text-destructive mt-1">{errors.email.message}</p>}
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium">Password</label>
-            <Input type="password" {...register('password')} />
+            <label htmlFor="password" className="mb-1 block text-sm font-medium">Password</label>
+            <Input id="password" type="password" {...register('password')} />
             {errors.password && <p className="text-sm text-destructive mt-1">{errors.password.message}</p>}
           </div>
           <Button type="submit" variant="hero" className="w-full">Login</Button>

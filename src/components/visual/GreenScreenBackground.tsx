@@ -139,7 +139,6 @@ export default function GreenScreenBackground({ sources, className, pixelSize = 
         const advance = () => {
           setCurrentIndex((i) => (i + 1) % effectiveSources.length);
         };
-        // @ts-ignore - setInterval returns number in browsers
         carouselTimer = window.setInterval(advance, Math.max(1000, carouselIntervalMs));
       }
 
@@ -258,7 +257,7 @@ export default function GreenScreenBackground({ sources, className, pixelSize = 
         v.load();
       });
     };
-  }, [effectiveSources, pixelSize, fps, disableOnMobile, highQuality, cropXPercent, cropYPercent, edgeSmooth, soften, currentIndex]);
+  }, [effectiveSources, pixelSize, fps, disableOnMobile, highQuality, cropXPercent, cropYPercent, edgeSmooth, soften, currentIndex, carousel, carouselIntervalMs]);
 
   const smoothingClass = edgeSmooth && soften
     ? 'pixel-smooth-combined'

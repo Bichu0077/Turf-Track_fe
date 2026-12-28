@@ -1,5 +1,6 @@
+import { getErrorMessage } from "@/lib/errors";
 import { Helmet } from "react-helmet-async";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -41,10 +42,10 @@ export default function ForgotPasswordPage() {
       });
       
       navigate("/forgot-password/verify");
-    } catch (error: any) {
+    } catch (error) {
       toast({ 
         title: "Failed to send reset code", 
-        description: error.message || "Please try again", 
+        description: getErrorMessage(error), 
         variant: "destructive" 
       });
     } finally {
@@ -70,8 +71,8 @@ export default function ForgotPasswordPage() {
         
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium">Email</label>
-            <Input 
+            <label htmlFor="email" className="mb-1 block text-sm font-medium">Email</label>
+            <Input id="email" 
               {...register('email')} 
               type="email"
               placeholder="Enter your email address"

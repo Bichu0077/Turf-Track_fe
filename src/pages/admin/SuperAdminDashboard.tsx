@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/errors";
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -71,7 +72,7 @@ interface Payment {
 interface Turf {
   _id: string;
   name: string;
-  location: { address: string; latitude?: number; longitude?: number };
+  location: string;
   pricePerHour: number;
   ownerName: string;
   ownerEmail: string;
@@ -80,17 +81,12 @@ interface Turf {
 }
 
 interface FundTransfer {
-  id: string;
   turfOwnerId: string;
   turfOwnerName: string;
   turfOwnerEmail: string;
   totalEarnings: number;
-  platformFee: number;
   netAmount: number;
-  weekStart: string;
-  weekEnd: string;
-  status: 'pending' | 'transferred' | 'failed';
-  transferDate?: string;
+  bookings: { id: string }[];
 }
 
 interface User {
@@ -122,9 +118,6 @@ export default function SuperAdminDashboard() {
   const [dateFilter, setDateFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   
-  // Fund transfer date range
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
 
   // Security check - Ensure user is superadmin
   useEffect(() => {
@@ -233,41 +226,24 @@ export default function SuperAdminDashboard() {
 
   const loadPendingTransfers = useCallback(async () => {
     try {
-      const data = await apiRequest<{ transfers: any[], message?: string, debug?: any }>('/api/superadmin/pending-transfers');
+      const data = await apiRequest<{ transfers: FundTransfer[] }>('/api/superadmin/pending-transfers');
       setFundTransfers(data.transfers || []);
-      
-      // Show debug info if available
-      if (data.debug) {
-        console.log('Debug info:', data.debug);
-        toast({
-          title: "Debug Info",
-          description: `Found ${data.debug.totalBookings} total bookings, ${data.debug.paidBookings} paid bookings, ${data.debug.ownersWithTransfers} owners with transfers`,
-        });
-      }
-      
-      if (data.message) {
-        toast({
-          title: "Info",
-          description: data.message,
-        });
-      }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error loading pending transfers:', error);
-      const errorMessage = error?.response?.data?.message || error?.message || "Failed to load pending transfers.";
       toast({
         title: "Error",
-        description: errorMessage,
+        description: getErrorMessage(error, "Failed to load pending transfers."),
         variant: "destructive",
       });
     }
   }, []);
 
-  const markOwnerAsPaid = async (ownerId: string, amount: number) => {
+  const markOwnerAsPaid = async (ownerId: string, bookingIds: string[]) => {
     try {
       setLoading(true);
       await apiRequest('/api/superadmin/mark-owner-paid', {
         method: 'POST',
-        body: JSON.stringify({ ownerId, amount })
+        body: JSON.stringify({ ownerId, bookingIds })
       });
       
       // Reload transfers to show updated status
@@ -277,11 +253,11 @@ export default function SuperAdminDashboard() {
         title: "Success",
         description: "Owner marked as paid successfully.",
       });
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error marking owner as paid:', error);
       toast({
         title: "Error",
-        description: "Failed to mark owner as paid.",
+        description: getErrorMessage(error, "Failed to mark owner as paid."),
         variant: "destructive",
       });
     } finally {
@@ -291,7 +267,7 @@ export default function SuperAdminDashboard() {
 
   const exportData = async (type: string) => {
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/superadmin/export/${type}`, {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/superadmin/export/${type}`, {
         headers: {
           'Authorization': `Bearer ${JSON.parse(localStorage.getItem('tms_auth') || '{}').token}`,
         },
@@ -644,7 +620,7 @@ export default function SuperAdminDashboard() {
                   {turfs.map((turf) => (
                     <TableRow key={turf._id}>
                       <TableCell className="font-medium">{turf.name}</TableCell>
-                      <TableCell>{turf.location.address}</TableCell>
+                      <TableCell>{turf.location}</TableCell>
                       <TableCell>{formatCurrency(turf.pricePerHour)}</TableCell>
                       <TableCell>
                         <div>
@@ -744,7 +720,7 @@ export default function SuperAdminDashboard() {
             <CardHeader>
               <CardTitle>Pending Payments to Turf Owners</CardTitle>
               <CardDescription>
-                All paid bookings that need to be paid to turf owners
+                Online payments owed to turf owners. A booking appears once it is too late to cancel it for a refund.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
@@ -753,7 +729,6 @@ export default function SuperAdminDashboard() {
                   <TableRow>
                     <TableHead>Turf Owner</TableHead>
                     <TableHead>Total Earnings</TableHead>
-                    <TableHead>Platform Fee (10%)</TableHead>
                     <TableHead>Net Amount to Pay</TableHead>
                     <TableHead>Bookings Count</TableHead>
                     <TableHead>Action</TableHead>
@@ -769,7 +744,6 @@ export default function SuperAdminDashboard() {
                         </div>
                       </TableCell>
                       <TableCell>{formatCurrency(transfer.totalEarnings)}</TableCell>
-                      <TableCell>{formatCurrency(transfer.platformFee)}</TableCell>
                       <TableCell className="font-semibold text-green-600">
                         {formatCurrency(transfer.netAmount)}
                       </TableCell>
@@ -779,7 +753,7 @@ export default function SuperAdminDashboard() {
                       <TableCell>
                         <Button
                           size="sm"
-                          onClick={() => markOwnerAsPaid(transfer.turfOwnerId, transfer.netAmount)}
+                          onClick={() => markOwnerAsPaid(transfer.turfOwnerId, transfer.bookings.map((b) => b.id))}
                           disabled={loading}
                           className="bg-green-600 hover:bg-green-700"
                         >

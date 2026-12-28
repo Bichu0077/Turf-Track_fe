@@ -1,7 +1,9 @@
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
-import { apiRequest } from "@/lib/auth";
+import ChangeEmailDialog from "@/components/profile/ChangeEmailDialog";
+import { apiRequest, type AuthUser } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/errors";
 import { useState, useRef, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -27,8 +29,17 @@ import {
   Activity,
   MapPin,
   Phone,
-  Building
+  Building,
+  type LucideIcon
 } from "lucide-react";
+
+interface UserActivity {
+  id: string;
+  type: string;
+  message: string;
+  details: { fields?: string[] };
+  createdAt: string;
+}
 
 // Helper function to format field names for display
 const formatFieldName = (field: string): string => {
@@ -47,7 +58,7 @@ const formatFieldName = (field: string): string => {
 
 // Helper function to get field icon
 const getFieldIcon = (field: string) => {
-  const iconMap: { [key: string]: any } = {
+  const iconMap: { [key: string]: LucideIcon } = {
     'name': User,
     'email': Mail,
     'phone': Phone,
@@ -61,7 +72,7 @@ const getFieldIcon = (field: string) => {
 };
 
 export default function ProfilePage() {
-  const { user, token, logout, refreshMe } = useAuth();
+  const { user, logout, refreshMe } = useAuth();
   const [editing, setEditing] = useState(false);
   const [activeTab, setActiveTab] = useState('profile');
   const [form, setForm] = useState({
@@ -78,11 +89,13 @@ export default function ProfilePage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
-  const [activities, setActivities] = useState<any[]>([]);
+  const [activities, setActivities] = useState<UserActivity[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
   const [imageInfo, setImageInfo] = useState<{ originalSize?: string; compressedSize?: string }>({});
+
+  const [showChangeEmail, setShowChangeEmail] = useState(false);
 
   // Change Password modal state
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -123,11 +136,6 @@ export default function ProfilePage() {
     }
   };
 
-  if (!user) return null;
-
-  // Debug: Log user data to see what's available
-  console.log('ProfilePage user data:', user);
-
   const clearMessages = () => {
     setError(null);
     setSuccess(null);
@@ -137,27 +145,17 @@ export default function ProfilePage() {
     setLoading(true);
     clearMessages();
     try {
-      const response = await fetch("/api/auth/me", {
+      const result = await apiRequest<{ profile?: AuthUser }>("/api/auth/me", {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ 
-          name: form.name.trim(), 
-          email: form.email.trim(),
+        body: JSON.stringify({
+          name: form.name.trim(),
           phone: form.phone.trim(),
           location: form.location.trim(),
           company: form.company.trim(),
           avatar: form.avatar
         }),
       });
-      if (!response.ok) {
-        throw new Error(`Failed to update profile: ${response.statusText}`);
-      }
-      
-      const result = await response.json();
-      
+
       // Update form state with the returned profile data to ensure consistency
       if (result.profile) {
         setForm({
@@ -174,8 +172,8 @@ export default function ProfilePage() {
       setEditing(false);
       setSuccess("Profile updated successfully!");
       setTimeout(() => setSuccess(null), 3000);
-    } catch (e: any) {
-      setError(e.message || "Failed to update profile");
+    } catch (e) {
+      setError(getErrorMessage(e, "Failed to update profile"));
     } finally {
       setLoading(false);
     }
@@ -185,18 +183,10 @@ export default function ProfilePage() {
     setLoading(true);
     clearMessages();
     try {
-      const response = await fetch("/api/auth/me", {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      if (!response.ok) {
-        throw new Error(`Failed to delete account: ${response.statusText}`);
-      }
+      await apiRequest("/api/auth/me", { method: "DELETE" });
       logout();
-    } catch (e: any) {
-      setError(e.message || "Failed to delete account");
+    } catch (e) {
+      setError(getErrorMessage(e, "Failed to delete account"));
     } finally {
       setLoading(false);
       setShowDeleteConfirm(false);
@@ -335,15 +325,11 @@ export default function ProfilePage() {
     setActivityError(null);
     setActivityLoading(true);
     try {
-      const response = await fetch(`/api/auth/activity?limit=50`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      if (!response.ok) throw new Error(await response.text());
-      const data = await response.json();
+      const data = await apiRequest<{ activities: UserActivity[] }>('/api/auth/activity?limit=50');
       setActivities(Array.isArray(data.activities) ? data.activities : []);
       setShowActivity(true);
-    } catch (e: any) {
-      setActivityError(e?.message || 'Failed to load activity');
+    } catch (e) {
+      setActivityError(getErrorMessage(e, 'Failed to load activity'));
       setShowActivity(true);
     } finally {
       setActivityLoading(false);
@@ -362,6 +348,15 @@ export default function ProfilePage() {
         return { color: 'bg-green-50 text-green-700 border-green-200', icon: User };
     }
   };
+
+  if (!user) {
+    return (
+      <main className="container py-16 text-center">
+        <p className="mb-4 text-muted-foreground">We could not load your profile.</p>
+        <Button onClick={() => window.location.reload()}>Try again</Button>
+      </main>
+    );
+  }
 
   const roleConfig = getRoleConfig(user.role);
   const RoleIcon = roleConfig.icon;
@@ -505,11 +500,11 @@ export default function ProfilePage() {
                     <div className="space-y-6">
                       <div className="grid gap-6 md:grid-cols-2">
                         <div className="space-y-2">
-                          <label className="flex items-center text-sm font-medium text-gray-700">
+                          <label htmlFor="profile-name" className="flex items-center text-sm font-medium text-gray-700">
                             <User className="h-4 w-4 mr-2 text-green-600" />
                             Full Name
                           </label>
-                          <input
+                          <input id="profile-name"
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
                             type="text"
                             value={form.name}
@@ -519,25 +514,26 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="flex items-center text-sm font-medium text-gray-700">
+                          <label htmlFor="profile-email" className="flex items-center text-sm font-medium text-gray-700">
                             <Mail className="h-4 w-4 mr-2 text-green-600" />
                             Email Address
                           </label>
-                          <input
+                          <input id="profile-email"
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
                             type="email"
                             value={form.email}
-                            onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-                            placeholder="Enter your email"
-                            required
+                            readOnly
                           />
+                          <Button type="button" variant="link" className="h-auto p-0" onClick={() => setShowChangeEmail(true)}>
+                            Change email
+                          </Button>
                         </div>
                         <div className="space-y-2">
-                          <label className="flex items-center text-sm font-medium text-gray-700">
+                          <label htmlFor="profile-phone" className="flex items-center text-sm font-medium text-gray-700">
                             <Phone className="h-4 w-4 mr-2 text-green-600" />
                             Phone Number
                           </label>
-                          <input
+                          <input id="profile-phone"
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
                             type="tel"
                             value={form.phone}
@@ -546,11 +542,11 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="flex items-center text-sm font-medium text-gray-700">
+                          <label htmlFor="profile-location" className="flex items-center text-sm font-medium text-gray-700">
                             <MapPin className="h-4 w-4 mr-2 text-green-600" />
                             Location
                           </label>
-                          <input
+                          <input id="profile-location"
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
                             type="text"
                             value={form.location}
@@ -559,11 +555,11 @@ export default function ProfilePage() {
                           />
                         </div>
                         <div className="space-y-2 md:col-span-2">
-                          <label className="flex items-center text-sm font-medium text-gray-700">
+                          <label htmlFor="profile-company" className="flex items-center text-sm font-medium text-gray-700">
                             <Building className="h-4 w-4 mr-2 text-green-600" />
                             Company/Organization
                           </label>
-                          <input
+                          <input id="profile-company"
                             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all"
                             type="text"
                             value={form.company}
@@ -575,7 +571,7 @@ export default function ProfilePage() {
                       <div className="flex gap-4 pt-6 border-t border-gray-100">
                         <Button 
                           onClick={handleEdit}
-                          disabled={loading || !form.name.trim() || !form.email.trim()}
+                          disabled={loading || !form.name.trim()}
                           className="bg-green-600 hover:bg-green-700 text-white px-8 py-2"
                         >
                           {loading ? (
@@ -711,20 +707,11 @@ export default function ProfilePage() {
               </DialogContent>
             </Dialog>
                     </div>
-                    <div className="flex items-center justify-between p-6 bg-gray-50 rounded-lg">
-                      <div>
-                        <h3 className="text-lg font-semibold text-gray-900">Two-Factor Authentication</h3>
-                        <p className="text-gray-600 mt-1">Add an extra layer of security to your account</p>
-                      </div>
-                      <Button variant="outline" className="border-green-200 text-green-700 hover:bg-green-50">
-                        Enable 2FA
-                      </Button>
-                    </div>
                     <div className="border-t border-red-100 pt-8">
                       <div className="bg-red-50 border border-red-200 rounded-lg p-6">
                         <h3 className="text-lg font-semibold text-red-900 mb-2">Delete Account</h3>
                         <p className="text-red-700 mb-4">
-                          Permanently delete your account and all associated data. This action cannot be undone.
+                          Permanently delete your account and erase your personal details. This cannot be undone.
                         </p>
                         <Button 
                           onClick={() => setShowDeleteConfirm(true)}
@@ -743,29 +730,14 @@ export default function ProfilePage() {
             {activeTab === 'notifications' && (
               <Card className="shadow-lg border-0 bg-white">
                 <CardHeader className="border-b border-gray-100">
-                  <h2 className="text-2xl font-bold text-gray-900">Notification Preferences</h2>
-                  <p className="text-gray-600 mt-1">Choose how you want to be notified about updates and activities.</p>
+                  <h2 className="text-2xl font-bold text-gray-900">Notifications</h2>
+                  <p className="text-gray-600 mt-1">We send these to your email address.</p>
                 </CardHeader>
                 <CardContent className="p-8">
-                  <div className="space-y-6">
-                    {[
-                      { title: 'Email Notifications', desc: 'Receive email updates about your account activity' },
-                      { title: 'SMS Notifications', desc: 'Get text message alerts for important updates' },
-                      { title: 'Push Notifications', desc: 'Browser notifications for real-time updates' },
-                      { title: 'Marketing Emails', desc: 'Receive promotional emails and product updates' }
-                    ].map((item, index) => (
-                      <div key={index} className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
-                        <div>
-                          <h3 className="font-medium text-gray-900">{item.title}</h3>
-                          <p className="text-gray-600 text-sm mt-1">{item.desc}</p>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input type="checkbox" className="sr-only peer" defaultChecked={index < 2} />
-                          <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-green-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
-                        </label>
-                      </div>
-                    ))}
-                  </div>
+                  <ul className="list-disc space-y-2 pl-5 text-gray-700">
+                    <li>Codes for signing up, resetting your password and changing your email</li>
+                    <li>Booking confirmations and cancellations</li>
+                  </ul>
                 </CardContent>
               </Card>
             )}
@@ -826,15 +798,11 @@ export default function ProfilePage() {
                 <h3 className="text-lg font-semibold text-gray-900">Quick Actions</h3>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button variant="outline" className="w-full justify-start border-green-200 text-green-700 hover:bg-green-50">
-                  <Settings className="h-4 w-4 mr-2" />
-                  Account Settings
-                </Button>
                 <Button variant="outline" className="w-full justify-start" onClick={loadActivities}>
                   <Calendar className="h-4 w-4 mr-2" />
                   View Activity
                 </Button>
-                <Button variant="outline" className="w-full justify-start">
+                <Button variant="outline" className="w-full justify-start" onClick={() => setActiveTab('notifications')}>
                   <Bell className="h-4 w-4 mr-2" />
                   Notifications
                 </Button>
@@ -855,7 +823,7 @@ export default function ProfilePage() {
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 mb-2">Delete Account</h3>
                     <p className="text-gray-600">
-                      Are you sure you want to permanently delete your account? This action cannot be undone and all your data will be removed.
+                      Are you sure you want to permanently delete your account? This cannot be undone. Your personal details will be erased; past bookings are kept without them.
                     </p>
                   </div>
                   <div className="flex gap-4 pt-4">
@@ -886,6 +854,15 @@ export default function ProfilePage() {
           </div>
         )}
       </main>
+      <ChangeEmailDialog
+        open={showChangeEmail}
+        onOpenChange={setShowChangeEmail}
+        onChanged={() => {
+          refreshMe().catch(() => undefined);
+          setSuccess("Email changed successfully!");
+        }}
+      />
+
       {/* Activity Modal */}
       <Dialog open={showActivity} onOpenChange={setShowActivity}>
         <DialogContent className="max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col">
@@ -939,69 +916,17 @@ export default function ProfilePage() {
                   </div>
                 </div>
                 <div className="p-4">
-                {a.type === 'profile_update' && a.details?.changed && (
-                  <div className="mt-3 space-y-3">
-                    {Object.entries(a.details.changed).map(([field, diff]: any) => (
-                      <div key={field} className="bg-gray-50 rounded-lg p-3 space-y-2">
-                      <div className="flex items-center space-x-2 mb-2">
-                        {(() => {
-                          const IconComponent = getFieldIcon(field);
-                          return <IconComponent className="h-4 w-4 text-gray-600" />;
-                        })()}
-                        <div className="text-xs font-semibold text-gray-800">
+                {a.type === 'profile_update' && a.details.fields && (
+                  <div className="flex flex-wrap gap-2">
+                    {a.details.fields.map((field) => {
+                      const FieldIcon = getFieldIcon(field);
+                      return (
+                        <Badge key={field} variant="outline">
+                          <FieldIcon className="h-3 w-3 mr-1" />
                           {formatFieldName(field)}
-                        </div>
-                      </div>
-                        <div className="space-y-2">
-                          <div className="flex items-start space-x-2">
-                            <span className="text-xs font-medium text-red-600 bg-red-100 px-2 py-1 rounded flex-shrink-0">
-                              Before
-                            </span>
-                            <div className="text-xs text-gray-700 bg-white px-3 py-2 rounded border flex-1 min-w-0">
-                              {diff.from ? String(diff.from) : <span className="italic text-gray-400">Empty</span>}
-                            </div>
-                          </div>
-                          <div className="flex items-start space-x-2">
-                            <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded flex-shrink-0">
-                              After
-                            </span>
-                            <div className="text-xs text-gray-700 bg-white px-3 py-2 rounded border flex-1 min-w-0">
-                              {diff.to ? String(diff.to) : <span className="italic text-gray-400">Empty</span>}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {a.type === 'email_update' && (
-                  <div className="mt-3">
-                    <div className="bg-gray-50 rounded-lg p-3 space-y-2">
-                      <div className="flex items-center space-x-2 mb-2">
-                        <Mail className="h-4 w-4 text-gray-600" />
-                        <div className="text-xs font-semibold text-gray-800">
-                          Email Address
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex items-start space-x-2">
-                          <span className="text-xs font-medium text-red-600 bg-red-100 px-2 py-1 rounded flex-shrink-0">
-                            Before
-                          </span>
-                          <div className="text-xs text-gray-700 bg-white px-3 py-2 rounded border flex-1 min-w-0">
-                            {a.details?.from ? String(a.details.from) : <span className="italic text-gray-400">Empty</span>}
-                          </div>
-                        </div>
-                        <div className="flex items-start space-x-2">
-                          <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded flex-shrink-0">
-                            After
-                          </span>
-                          <div className="text-xs text-gray-700 bg-white px-3 py-2 rounded border flex-1 min-w-0">
-                            {a.details?.to ? String(a.details.to) : <span className="italic text-gray-400">Empty</span>}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                        </Badge>
+                      );
+                    })}
                   </div>
                 )}
                 {a.type === 'password_change' && (

@@ -18,6 +18,7 @@ export function exportAnalyticsPDF(
   bookings: Booking[], 
   options: ExportOptions
 ): void {
+  // The PDF's built-in font has no rupee sign
   const doc = new jsPDF();
   let yPosition = 20;
   
@@ -40,9 +41,9 @@ export function exportAnalyticsPDF(
   
   doc.setFontSize(12);
   const metrics = [
-    `Total Revenue: ₹${analyticsData.totalRevenue.toLocaleString()}`,
+    `Total Revenue: Rs. ${analyticsData.totalRevenue.toLocaleString()}`,
     `Total Bookings: ${analyticsData.totalBookings.toLocaleString()}`,
-    `Average Booking Value: ₹${analyticsData.averageBookingValue.toFixed(0)}`,
+    `Average Booking Value: Rs. ${analyticsData.averageBookingValue.toFixed(0)}`,
     `Monthly Growth: ${analyticsData.monthlyGrowth >= 0 ? '+' : ''}${analyticsData.monthlyGrowth.toFixed(1)}%`,
   ];
   
@@ -61,7 +62,7 @@ export function exportAnalyticsPDF(
   doc.setFontSize(12);
   analyticsData.topTurfs.slice(0, 5).forEach((turf, index) => {
     doc.text(
-      `${index + 1}. ${turf.turfName} - ${turf.bookings} bookings, ₹${turf.revenue.toLocaleString()}`,
+      `${index + 1}. ${turf.turfName} - ${turf.bookings} bookings, Rs. ${turf.revenue.toLocaleString()}`,
       25,
       yPosition
     );
@@ -120,7 +121,7 @@ export function exportAnalyticsPDF(
   doc.setFontSize(12);
   analyticsData.revenueByTurf.slice(0, 10).forEach(turf => {
     doc.text(
-      `${turf.turfName}: ₹${turf.revenue.toLocaleString()} (${turf.percentage.toFixed(1)}%)`,
+      `${turf.turfName}: Rs. ${turf.revenue.toLocaleString()} (${turf.percentage.toFixed(1)}%)`,
       25,
       yPosition
     );
@@ -183,11 +184,11 @@ export function exportAnalyticsCSV(
   
   // Convert to CSV format
   const csvContent = csvData.map(row => 
-    row.map(cell => `"${cell}"`).join(',')
+    row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
   ).join('\n');
   
   // Download CSV
-  const blob = new Blob([csvContent], { type: 'text/csv' });
+  const blob = new Blob(['\ufeff', csvContent], { type: 'text/csv' });
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

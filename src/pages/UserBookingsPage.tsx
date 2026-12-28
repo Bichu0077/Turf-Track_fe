@@ -10,10 +10,12 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState, useMemo } from "react";
 import { getMyBookings, cancelBooking, payLater, verifyPayment } from "@/hooks/useBooking";
 import { CancellationDialog } from "@/components/booking/CancellationDialog";
-import { canCancelBooking, initiatePayment, validateRazorpayConfig } from "@/lib/razorpay";
+import { earliestFirst, formatTimeUntil, getBookingPhase, latestFirst } from "@/lib/bookingTime";
+import { getErrorMessage } from "@/lib/errors";
+import { initiatePayment, validateRazorpayConfig } from "@/lib/razorpay";
 import { toast } from "sonner";
 import type { Booking, RazorpayResponse } from "@/types";
-import { format, parseISO, isToday, isFuture, isPast, isAfter, isBefore } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { 
   Calendar, 
   Clock, 
@@ -34,6 +36,8 @@ import {
 // TurfTrack green: #16a34a
 // To embed your logo, convert logo.png to base64 PNG (data:image/png;base64,...) and paste below:
 const TURFTRACK_LOGO = "/logo.png"; // <-- Paste your PNG base64 string here
+
+const PAYMENT_METHODS = { cash: 'Pay at Turf', online: 'Online Payment', owner: 'Owner Booking' };
 
 function formatINRForPDF(n: number) {
   // Format as INR 1,600 (no ₹ symbol)
@@ -70,66 +74,66 @@ function downloadReceipt(booking: Booking) {
   doc.setFontSize(12);
   doc.setTextColor(0,0,0);
   let y = 52;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Booking ID:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.id}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Turf:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.turfName}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Date:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.bookingDate}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Time:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.startTime} - ${booking.endTime}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Amount:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.setTextColor(22, 163, 74);
   doc.text(`${formatINRForPDF(booking.totalAmount)}`, 60, y);
   doc.setTextColor(0,0,0);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Payment Method:', 20, y);
-  doc.setFont(undefined, 'normal');
-  doc.text(`${booking.paymentMethod === 'cash' ? 'Pay at Turf' : 'Online Payment'}`, 60, y);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`${PAYMENT_METHODS[booking.paymentMethod || 'cash']}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Payment Status:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.paymentStatus}`, 60, y);
   y += 8;
-  doc.setFont(undefined, 'bold');
+  doc.setFont('helvetica', 'bold');
   doc.text('Booking Status:', 20, y);
-  doc.setFont(undefined, 'normal');
+  doc.setFont('helvetica', 'normal');
   doc.text(`${booking.bookingStatus}`, 60, y);
   y += 8;
 
   // Add cancellation details if cancelled
   if (booking.bookingStatus === 'cancelled') {
     y += 5;
-    doc.setFont(undefined, 'bold');
+    doc.setFont('helvetica', 'bold');
     doc.text('Cancellation Details:', 20, y);
     y += 8;
     if (booking.cancelledAt) {
-      doc.setFont(undefined, 'bold');
+      doc.setFont('helvetica', 'bold');
       doc.text('Cancelled At:', 20, y);
-      doc.setFont(undefined, 'normal');
+      doc.setFont('helvetica', 'normal');
       doc.text(`${format(parseISO(booking.cancelledAt), 'dd/MM/yyyy HH:mm')}`, 60, y);
       y += 8;
     }
     if (booking.refundAmount !== undefined) {
-      doc.setFont(undefined, 'bold');
+      doc.setFont('helvetica', 'bold');
       doc.text('Refund Amount:', 20, y);
-      doc.setFont(undefined, 'normal');
+      doc.setFont('helvetica', 'normal');
       doc.setTextColor(booking.refundAmount > 0 ? 22 : 220, booking.refundAmount > 0 ? 163 : 38, booking.refundAmount > 0 ? 74 : 38);
       doc.text(`${formatINRForPDF(booking.refundAmount)}`, 60, y);
       doc.setTextColor(0,0,0);
@@ -156,17 +160,13 @@ export default function UserBookingsPage() {
   const [processingActions, setProcessingActions] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    console.log('[UserBookingsPage] Component mounted, starting to load bookings...');
     loadBookings();
   }, []);
 
   const loadBookings = async () => {
     try {
-      console.log('[UserBookingsPage] loadBookings called');
       setLoading(true);
-      console.log('[UserBookingsPage] About to call getMyBookings...');
       const data = await getMyBookings();
-      console.log('[UserBookingsPage] getMyBookings returned:', data);
       setBookings(data);
     } catch (e) {
       console.error('[UserBookingsPage] Error loading bookings:', e);
@@ -183,12 +183,13 @@ export default function UserBookingsPage() {
     setProcessingActions(prev => new Set(prev).add(bookingId));
 
     try {
-      await cancelBooking({ bookingId, reason });
-      toast.success("Booking cancelled successfully");
+      const cancelled = await cancelBooking({ bookingId, reason });
+      toast.success(cancelled.refundAmount
+        ? `Booking cancelled. ${formatCurrencyINR(cancelled.refundAmount)} is being refunded.`
+        : "Booking cancelled");
       await loadBookings(); // Reload bookings
     } catch (error) {
-      toast.error("Failed to cancel booking");
-      console.error("Cancellation error:", error);
+      toast.error(getErrorMessage(error, "Failed to cancel booking"));
     } finally {
       setProcessingActions(prev => {
         const newSet = new Set(prev);
@@ -219,26 +220,23 @@ export default function UserBookingsPage() {
           // Payment successful, verify on backend
           try {
             await verifyPayment({
-              bookingId,
               razorpayResponse: response,
             });
             
             toast.success('Payment successful! Your booking payment is now completed.');
             await loadBookings(); // Reload bookings to update status
           } catch (error) {
-            toast.error('Payment verification failed. Please contact support.');
-            console.error('Payment verification error:', error);
+            toast.error(getErrorMessage(error));
+            await loadBookings();
           }
         },
         (error: Error) => {
           // Payment failed or cancelled
-          toast.error(error.message || 'Payment failed. Please try again.');
-          console.error('Payment error:', error);
+          toast.error(error.message);
         }
       );
     } catch (error) {
-      toast.error('Failed to initiate payment. Please try again.');
-      console.error('Payment initiation error:', error);
+      toast.error(getErrorMessage(error, 'Failed to start the payment'));
     } finally {
       setProcessingActions(prev => {
         const newSet = new Set(prev);
@@ -248,133 +246,13 @@ export default function UserBookingsPage() {
     }
   };
 
-  const handlePayNow = async (booking: Booking) => {
-    if (!validateRazorpayConfig()) {
-      toast.error("Online payment is currently unavailable");
-      return;
-    }
-
-    const bookingId = booking.id;
-    setProcessingActions(prev => new Set(prev).add(bookingId));
-
-    try {
-      // For tentative or pending online bookings, initiate payment directly
-      const paymentDetails = {
-        orderId: booking.razorpayOrderId || '',
-        amount: booking.totalAmount,
-        currency: 'INR',
-        key: import.meta.env.VITE_RAZORPAY_KEY_ID || '',
-        name: 'Turf Track',
-        description: `Payment for ${booking.turfName}`,
-        prefill: {
-          name: booking.userName,
-          email: booking.userEmail,
-          contact: booking.userPhone || '',
-        },
-        theme: {
-          color: '#16a34a',
-        },
-      };
-
-      // If no order ID, create a new payment order
-      if (!booking.razorpayOrderId) {
-        const newPaymentDetails = await payLater(bookingId);
-        paymentDetails.orderId = newPaymentDetails.orderId;
-      }
-
-      // Initiate Razorpay payment
-      await initiatePayment(
-        paymentDetails,
-        async (response: RazorpayResponse) => {
-          // Payment successful, verify on backend
-          try {
-            await verifyPayment({
-              bookingId,
-              razorpayResponse: response,
-            });
-            
-            toast.success('Payment successful! Your booking is now confirmed.');
-            await loadBookings(); // Reload bookings to update status
-          } catch (error) {
-            toast.error('Payment verification failed. Please contact support.');
-            console.error('Payment verification error:', error);
-          }
-        },
-        (error: Error) => {
-          // Payment failed or cancelled
-          toast.error(error.message || 'Payment failed. Please try again.');
-          console.error('Payment error:', error);
-        }
-      );
-    } catch (error) {
-      toast.error('Failed to initiate payment. Please try again.');
-      console.error('Payment initiation error:', error);
-    } finally {
-      setProcessingActions(prev => {
-        const newSet = new Set(prev);
-        newSet.delete(bookingId);
-        return newSet;
-      });
-    }
-  };
-
-  // Categorize bookings for user perspective
   const { upcomingBookings, pastBookings, activeBookings } = useMemo(() => {
-    const now = new Date();
-    
-    const upcoming: Booking[] = [];
-    const past: Booking[] = [];
-    const active: Booking[] = [];
-    
-    bookings.forEach(booking => {
-      const bookingDate = parseISO(booking.bookingDate);
-      
-      // Check if booking is currently active (happening right now)
-      if (isToday(bookingDate) && booking.bookingStatus === 'confirmed') {
-        const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.startTime}`);
-        const endDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.endTime}`);
-        
-        if (now >= startDateTime && now <= endDateTime) {
-          active.push(booking);
-          return;
-        }
-      }
-      
-      // Check if booking is upcoming (future or today but not started)
-      // Include tentative bookings in upcoming so users can complete payment
-      if (isFuture(bookingDate) || (isToday(bookingDate) && (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'tentative'))) {
-        const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.startTime}`);
-        if (startDateTime > now || booking.bookingStatus === 'tentative') {
-          upcoming.push(booking);
-          return;
-        }
-      }
-      
-      // Everything else is past
-      past.push(booking);
-    });
-    
-    // Sort upcoming by date/time (earliest first)
-    upcoming.sort((a, b) => {
-      const dateA = parseISO(a.bookingDate);
-      const dateB = parseISO(b.bookingDate);
-      if (dateA.getTime() === dateB.getTime()) {
-        return a.startTime.localeCompare(b.startTime);
-      }
-      return dateA.getTime() - dateB.getTime();
-    });
-    
-    // Sort past by date/time (most recent first)
-    past.sort((a, b) => {
-      const dateA = parseISO(a.bookingDate);
-      const dateB = parseISO(b.bookingDate);
-      if (dateA.getTime() === dateB.getTime()) {
-        return b.startTime.localeCompare(a.startTime);
-      }
-      return dateB.getTime() - dateA.getTime();
-    });
-    
-    return { upcomingBookings: upcoming, pastBookings: past, activeBookings: active };
+    const inPhase = (phase: string) => bookings.filter((booking) => getBookingPhase(booking) === phase);
+    return {
+      activeBookings: inPhase('active'),
+      upcomingBookings: inPhase('upcoming').sort(earliestFirst),
+      pastBookings: inPhase('past').sort(latestFirst),
+    };
   }, [bookings]);
 
   // Helper functions
@@ -396,79 +274,13 @@ export default function UserBookingsPage() {
     }
   };
 
-  const isCurrentlyActive = (booking: Booking) => {
-    try {
-      const bookingDate = parseISO(booking.bookingDate);
-      if (!isToday(bookingDate) || booking.bookingStatus !== 'confirmed') return false;
-      
-      const now = new Date();
-      
-      // Handle both HH:mm and HH:mm:ss time formats
-      const cleanStartTime = booking.startTime.split(':').slice(0, 2).join(':');
-      const cleanEndTime = booking.endTime.split(':').slice(0, 2).join(':');
-      
-      const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${cleanStartTime}:00`);
-      const endDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${cleanEndTime}:00`);
-      
-      return now >= startDateTime && now <= endDateTime;
-    } catch (error) {
-      console.error('Error in isCurrentlyActive:', error);
-      return false;
-    }
-  };
-
-  const getTimeUntilBooking = (booking: Booking) => {
-    try {
-      const now = new Date();
-      const bookingDate = parseISO(booking.bookingDate);
-      
-      // Handle both HH:mm and HH:mm:ss time formats
-      const cleanStartTime = booking.startTime.split(':').slice(0, 2).join(':');
-      const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${cleanStartTime}:00`);
-      
-      const diffInHours = Math.floor((startDateTime.getTime() - now.getTime()) / (1000 * 60 * 60));
-      
-      if (diffInHours < 24) {
-        if (diffInHours < 1) {
-          const diffInMinutes = Math.floor((startDateTime.getTime() - now.getTime()) / (1000 * 60));
-          return `${diffInMinutes} minutes`;
-        }
-        return `${diffInHours} hours`;
-      } else {
-        const diffInDays = Math.floor(diffInHours / 24);
-        return `${diffInDays} days`;
-      }
-    } catch (error) {
-      console.error('Error in getTimeUntilBooking:', error);
-      return 'Invalid time';
-    }
-  };
+  const isCurrentlyActive = (booking: Booking) => getBookingPhase(booking) === 'active';
 
   // User-friendly booking card component
   const BookingCard = ({ booking, showCountdown = false }: { booking: Booking, showCountdown?: boolean }) => {
     const isProcessing = processingActions.has(booking.id);
-    const canPayLater = booking.paymentMethod === 'cash' && booking.paymentStatus === 'pending' && booking.bookingStatus === 'confirmed';
-    const canPayNow = booking.paymentMethod === 'online' && booking.paymentStatus === 'pending' && (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'tentative');
-    
-    // Safe date parsing to avoid Invalid Date errors
-    let isInFuture = false;
-    let showCancelButton = false;
-    
-    try {
-      if (booking.bookingDate && booking.startTime) {
-        // Handle both HH:mm and HH:mm:ss time formats
-        const cleanStartTime = booking.startTime.split(':').slice(0, 2).join(':');
-        const bookingDateTime = new Date(`${booking.bookingDate}T${cleanStartTime}:00`);
-        
-        if (!isNaN(bookingDateTime.getTime())) {
-          isInFuture = bookingDateTime > new Date();
-          // Show cancel button ONLY for future bookings that are confirmed or tentative
-          showCancelButton = isInFuture && (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'tentative');
-        }
-      }
-    } catch (error) {
-      console.error('Error parsing booking date/time:', error);
-    }
+    const canPayOnline = booking.paymentStatus === 'pending' && booking.bookingStatus === 'confirmed';
+    const showCancelButton = getBookingPhase(booking) === 'upcoming';
 
     return (
       <Card className={`transition-shadow hover:shadow-md ${isCurrentlyActive(booking) ? 'ring-2 ring-green-500 bg-green-50' : ''}`}>
@@ -513,17 +325,10 @@ export default function UserBookingsPage() {
                   </Badge>
                   {booking.paymentMethod && (
                     <Badge variant="outline" className="text-xs">
-                      {booking.paymentMethod === 'cash' ? (
-                        <>
-                          <Banknote className="w-3 h-3 mr-1" />
-                          Pay at Turf
-                        </>
-                      ) : (
-                        <>
-                          <CreditCard className="w-3 h-3 mr-1" />
-                          Online
-                        </>
-                      )}
+                      {booking.paymentMethod === 'online'
+                        ? <CreditCard className="w-3 h-3 mr-1" />
+                        : <Banknote className="w-3 h-3 mr-1" />}
+                      {PAYMENT_METHODS[booking.paymentMethod]}
                     </Badge>
                   )}
                 </div>
@@ -551,7 +356,7 @@ export default function UserBookingsPage() {
                   <div className="flex items-center gap-2 text-blue-800">
                     <Clock className="w-4 h-4" />
                     <span className="text-sm font-medium">
-                      Starts in {getTimeUntilBooking(booking)}
+                      Starts in {formatTimeUntil(booking)}
                     </span>
                   </div>
                 </div>
@@ -622,7 +427,7 @@ export default function UserBookingsPage() {
                 Download Receipt
               </Button>
               
-              {canPayLater && validateRazorpayConfig() && (
+              {canPayOnline && validateRazorpayConfig() && (
                 <Button 
                   variant="default"
                   onClick={() => handlePayLater(booking)}
@@ -635,24 +440,6 @@ export default function UserBookingsPage() {
                     <>
                       <CreditCard className="w-4 h-4 mr-2" />
                       Pay Online Now
-                    </>
-                  )}
-                </Button>
-              )}
-              
-              {canPayNow && validateRazorpayConfig() && (
-                <Button 
-                  variant="default"
-                  onClick={() => handlePayNow(booking)}
-                  disabled={isProcessing}
-                  className="flex-1 min-w-0"
-                >
-                  {isProcessing ? (
-                    <>Processing...</>
-                  ) : (
-                    <>
-                      <CreditCard className="w-4 h-4 mr-2" />
-                      Complete Payment
                     </>
                   )}
                 </Button>

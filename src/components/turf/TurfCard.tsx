@@ -1,7 +1,7 @@
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { Turf } from "@/types";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 
 interface Props { turf: Turf }
 

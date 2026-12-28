@@ -9,12 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import type { Booking } from "@/types";
-import type { Turf } from "@/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState, useMemo } from "react";
 import { getAllBookings } from "@/hooks/useBooking";
-import { apiRequest } from "@/lib/auth";
-import { format, parseISO, isToday, isFuture, isPast, isAfter, isBefore } from "date-fns";
+import { toast } from "sonner";
+import { earliestFirst, getBookingPhase, latestFirst } from "@/lib/bookingTime";
+import { getErrorMessage } from "@/lib/errors";
+import { format, parseISO } from "date-fns";
 import { 
   Calendar, 
   Clock, 
@@ -51,16 +52,9 @@ export default function BookingManagementPage() {
   useEffect(() => {
     (async () => {
       try {
-        const allBookings = await getAllBookings();
-        // Fetch turfs created by this admin
-        const turfsRes = await apiRequest<{ turfs: Turf[] }>("/api/turfs/mine");
-        // Support both id and _id for turf IDs
-        const myTurfIds = turfsRes.turfs.map((t: Turf & {_id?: string}) => t.id || t._id);
-        // Only show bookings for turfs created by this admin
-        const filtered = allBookings.filter(b => myTurfIds.includes(b.turfId));
-        setBookings(filtered);
+        setBookings(await getAllBookings());
       } catch (e) {
-        // ignore
+        toast.error(getErrorMessage(e, 'Failed to load bookings'));
       }
     })();
   }, [user]);
@@ -80,58 +74,22 @@ export default function BookingManagementPage() {
     });
   }, [bookings, searchTerm, statusFilter, paymentFilter]);
 
-  const liveBookings = useMemo(() => {
-    return filteredBookings.filter(booking => {
-      const bookingDate = parseISO(booking.bookingDate);
-      const now = new Date();
-      
-      // Check if booking is happening right now
-      if (isToday(bookingDate)) {
-        const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.startTime}`);
-        const endDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.endTime}`);
-        return now >= startDateTime && now <= endDateTime && booking.bookingStatus === 'confirmed';
-      }
-      
-      // Check if booking is upcoming (today or future)
-      return (isToday(bookingDate) || isFuture(bookingDate)) && booking.bookingStatus !== 'cancelled';
-    }).sort((a, b) => {
-      const dateA = parseISO(a.bookingDate);
-      const dateB = parseISO(b.bookingDate);
-      if (dateA.getTime() === dateB.getTime()) {
-        return a.startTime.localeCompare(b.startTime);
-      }
-      return dateA.getTime() - dateB.getTime();
-    });
-  }, [filteredBookings]);
+  const liveBookings = useMemo(
+    () => filteredBookings.filter((b) => getBookingPhase(b) !== 'past').sort(earliestFirst),
+    [filteredBookings]
+  );
 
-  const pastBookings = useMemo(() => {
-    return filteredBookings.filter(booking => {
-      const bookingDate = parseISO(booking.bookingDate);
-      const now = new Date();
-      
-      // Check if booking is completed (past end time) or cancelled
-      if (isToday(bookingDate)) {
-        const endDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.endTime}`);
-        return now > endDateTime || booking.bookingStatus === 'cancelled';
-      }
-      
-      return isPast(bookingDate);
-    }).sort((a, b) => {
-      const dateA = parseISO(a.bookingDate);
-      const dateB = parseISO(b.bookingDate);
-      if (dateA.getTime() === dateB.getTime()) {
-        return b.startTime.localeCompare(a.startTime);
-      }
-      return dateB.getTime() - dateA.getTime();
-    });
-  }, [filteredBookings]);
+  const pastBookings = useMemo(
+    () => filteredBookings.filter((b) => getBookingPhase(b) === 'past').sort(latestFirst),
+    [filteredBookings]
+  );
 
   // Statistics
   const stats = useMemo(() => {
     const total = bookings.length;
     const confirmed = bookings.filter(b => b.bookingStatus === 'confirmed').length;
     const cancelled = bookings.filter(b => b.bookingStatus === 'cancelled').length;
-    const pendingPayments = bookings.filter(b => b.paymentStatus === 'pending').length;
+    const pendingPayments = bookings.filter(b => b.paymentStatus === 'pending' && b.bookingStatus !== 'cancelled').length;
     const revenue = bookings
       .filter(b => b.paymentStatus === 'completed')
       .reduce((sum, b) => sum + b.totalAmount, 0);
@@ -167,16 +125,7 @@ export default function BookingManagementPage() {
     );
   };
 
-  const isCurrentlyActive = (booking: Booking) => {
-    const bookingDate = parseISO(booking.bookingDate);
-    if (!isToday(bookingDate) || booking.bookingStatus !== 'confirmed') return false;
-    
-    const now = new Date();
-    const startDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.startTime}`);
-    const endDateTime = new Date(`${format(bookingDate, 'yyyy-MM-dd')}T${booking.endTime}`);
-    
-    return now >= startDateTime && now <= endDateTime;
-  };
+  const isCurrentlyActive = (booking: Booking) => getBookingPhase(booking) === 'active';
 
   const BookingCard = ({ booking, showActiveIndicator = false }: { booking: Booking, showActiveIndicator?: boolean }) => (
     <Card className={`${isCurrentlyActive(booking) && showActiveIndicator ? 'ring-2 ring-green-500 bg-green-50' : ''}`}>
@@ -358,6 +307,7 @@ export default function BookingManagementPage() {
                     <SelectItem value="all">All Payments</SelectItem>
                     <SelectItem value="completed">Completed</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="refunded">Refunded</SelectItem>
                     <SelectItem value="failed">Failed</SelectItem>
                   </SelectContent>
                 </Select>
@@ -540,10 +490,12 @@ export default function BookingManagementPage() {
                       <p className="font-medium">
                         {isCurrentlyActive(selected) ? (
                           <span className="text-green-600 font-semibold">Currently Active</span>
-                        ) : isFuture(parseISO(selected.bookingDate)) ? (
+                        ) : getBookingPhase(selected) === 'upcoming' ? (
                           <span className="text-blue-600 font-semibold">Upcoming</span>
                         ) : (
-                          <span className="text-gray-600 font-semibold">Completed</span>
+                          <span className="text-gray-600 font-semibold">
+                            {selected.bookingStatus === 'cancelled' ? 'Cancelled' : 'Completed'}
+                          </span>
                         )}
                       </p>
                     </div>
