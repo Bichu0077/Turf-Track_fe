@@ -89,6 +89,16 @@ interface FundTransfer {
   bookings: { id: string }[];
 }
 
+interface PendingRefund {
+  bookingId: string;
+  userName: string;
+  userEmail: string;
+  turfName: string;
+  amount: number;
+  cancelledAt: string;
+  razorpayPaymentId: string | null;
+}
+
 interface User {
   id: string;
   name: string;
@@ -111,6 +121,7 @@ export default function SuperAdminDashboard() {
   const [turfs, setTurfs] = useState<Turf[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [fundTransfers, setFundTransfers] = useState<FundTransfer[]>([]);
+  const [pendingRefunds, setPendingRefunds] = useState<PendingRefund[]>([]);
 
   // Filters and search
   const [searchTerm, setSearchTerm] = useState('');
@@ -118,6 +129,19 @@ export default function SuperAdminDashboard() {
   const [dateFilter, setDateFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   
+
+  const loadPendingRefunds = useCallback(async () => {
+    try {
+      const data = await apiRequest<{ refunds: PendingRefund[] }>('/api/superadmin/pending-refunds');
+      setPendingRefunds(data.refunds || []);
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: getErrorMessage(error, "Failed to load pending refunds."),
+        variant: "destructive",
+      });
+    }
+  }, []);
 
   // Security check - Ensure user is superadmin
   useEffect(() => {
@@ -133,8 +157,9 @@ export default function SuperAdminDashboard() {
     
     if (user?.role === 'superadmin') {
       loadOverview();
+      loadPendingRefunds(); // shown on the tab, so that none are missed
     }
-  }, [user]);
+  }, [user, loadPendingRefunds]);
 
   const loadOverview = async () => {
     try {
@@ -238,6 +263,23 @@ export default function SuperAdminDashboard() {
     }
   }, []);
 
+  const retryRefund = async (bookingId: string) => {
+    try {
+      setLoading(true);
+      await apiRequest(`/api/superadmin/pending-refunds/${bookingId}/retry`, { method: 'POST' });
+      toast({ title: "Refund sent", description: "The customer has been emailed." });
+    } catch (error) {
+      toast({
+        title: "Refund not sent",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
+    } finally {
+      await loadPendingRefunds();
+      setLoading(false);
+    }
+  };
+
   const markOwnerAsPaid = async (ownerId: string, bookingIds: string[]) => {
     try {
       setLoading(true);
@@ -321,9 +363,10 @@ export default function SuperAdminDashboard() {
         break;
       case 'fund-transfers':
         loadPendingTransfers();
+        loadPendingRefunds();
         break;
     }
-  }, [activeTab, searchTerm, statusFilter, dateFilter, roleFilter, user, loadBookings, loadPayments, loadTurfs, loadUsers, loadPendingTransfers]);
+  }, [activeTab, searchTerm, statusFilter, dateFilter, roleFilter, user, loadBookings, loadPayments, loadTurfs, loadUsers, loadPendingTransfers, loadPendingRefunds]);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -381,7 +424,14 @@ export default function SuperAdminDashboard() {
           <TabsTrigger value="payments">Payments</TabsTrigger>
           <TabsTrigger value="turfs">Turfs</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="fund-transfers">Fund Transfers</TabsTrigger>
+          <TabsTrigger value="fund-transfers">
+            Fund Transfers
+            {pendingRefunds.length > 0 && (
+              <Badge variant="destructive" className="ml-2" aria-label={`${pendingRefunds.length} pending refunds`}>
+                {pendingRefunds.length}
+              </Badge>
+            )}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-6">
@@ -704,10 +754,10 @@ export default function SuperAdminDashboard() {
                 <DollarSign className="h-6 w-6 text-green-600" />
                 Fund Transfers
               </h2>
-              <p className="text-gray-600">View and manage payments to turf owners</p>
+              <p className="text-gray-600">Payments to turf owners, and refunds that have not been sent</p>
             </div>
             <Button 
-              onClick={loadPendingTransfers} 
+              onClick={() => { loadPendingTransfers(); loadPendingRefunds(); }}
               disabled={loading}
               variant="outline"
             >
@@ -715,6 +765,51 @@ export default function SuperAdminDashboard() {
               Refresh
             </Button>
           </div>
+
+          {pendingRefunds.length > 0 && (
+            <Card className="border-red-200">
+              <CardHeader>
+                <CardTitle>Pending Refunds to Customers</CardTitle>
+                <CardDescription>
+                  These bookings are cancelled, but Razorpay refused the refund. The usual reason is a low Razorpay
+                  balance: add funds in the Razorpay dashboard, then retry.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Turf</TableHead>
+                      <TableHead>Refund</TableHead>
+                      <TableHead>Cancelled</TableHead>
+                      <TableHead>Razorpay Payment</TableHead>
+                      <TableHead>Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pendingRefunds.map((refund) => (
+                      <TableRow key={refund.bookingId}>
+                        <TableCell>
+                          <div className="font-medium">{refund.userName}</div>
+                          <div className="text-sm text-gray-500">{refund.userEmail}</div>
+                        </TableCell>
+                        <TableCell>{refund.turfName}</TableCell>
+                        <TableCell className="font-semibold">{formatCurrency(refund.amount)}</TableCell>
+                        <TableCell>{formatDateTime(refund.cancelledAt)}</TableCell>
+                        <TableCell className="font-mono text-xs">{refund.razorpayPaymentId || 'N/A'}</TableCell>
+                        <TableCell>
+                          <Button size="sm" onClick={() => retryRefund(refund.bookingId)} disabled={loading}>
+                            Retry Refund
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>

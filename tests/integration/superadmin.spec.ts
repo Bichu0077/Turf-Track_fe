@@ -5,6 +5,7 @@ test.beforeEach(async ({ page, api }) => {
   api.on('GET /api/superadmin/overview', { stats: {
     totalBookings: 12, todayBookings: 1, totalRevenue: '9000.00', todayRevenue: '800.00', activeTurfs: 7, totalUsers: 5, turfOwners: 2, regularUsers: 3,
   } });
+  api.on('GET /api/superadmin/pending-refunds', { refunds: [] });
   await page.goto('/');
 });
 
@@ -32,4 +33,23 @@ test('marks exactly the listed bookings as paid', async ({ page, api }) => {
   await expect(page.getByText('Owner marked as paid successfully.').first()).toBeVisible();
   await expect(page.getByText('omar@example.com')).toHaveCount(0);
   expect(api.sent('POST /api/superadmin/mark-owner-paid')).toEqual(Array(2).fill({ ownerId: 'o1', bookingIds: ['b1', 'b2'] }));
+});
+
+test('retries a pending refund and shows why it was refused', async ({ page, api }) => {
+  let refused = true;
+  const refund = { bookingId: 'b1', userName: 'Asha', userEmail: 'asha@example.com', turfName: 'Green Park', amount: 800, cancelledAt: '2030-01-06T00:00:00Z', razorpayPaymentId: 'pay_1' };
+  api.on('GET /api/superadmin/pending-transfers', { transfers: [] });
+  api.on('GET /api/superadmin/pending-refunds', () => ({ body: { refunds: refused ? [refund] : [] } }));
+  api.on('POST /api/superadmin/pending-refunds/b1/retry', () => (refused
+    ? { status: 502, body: { message: 'Not enough balance' } }
+    : { body: { message: 'Refund sent' } }));
+  await page.goto('/superadmin');
+  await expect(page.getByLabel('1 pending refunds')).toBeVisible();
+  await page.getByRole('tab', { name: 'Fund Transfers' }).click();
+  await page.getByRole('button', { name: 'Retry Refund' }).click();
+  await expect(page.getByText('Not enough balance').first()).toBeVisible();
+  refused = false;
+  await page.getByRole('button', { name: 'Retry Refund' }).click();
+  await expect(page.getByText('Refund sent').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry Refund' })).toHaveCount(0);
 });
