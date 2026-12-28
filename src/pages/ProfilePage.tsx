@@ -136,7 +136,6 @@ export default function ProfilePage() {
   async function handleEdit() {
     setLoading(true);
     clearMessages();
-    console.log('Profile update token:', token); // Debug log
     try {
       const response = await fetch("/api/auth/me", {
         method: "PUT",
