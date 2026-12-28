@@ -48,9 +48,6 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}, tok
   headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
   
-  // Debug log for outgoing request
-  console.log('[apiRequest] Request to', fullUrl, 'with headers:', Object.fromEntries(headers.entries()));
-  
   const res = await fetch(fullUrl, { ...options, headers });
   if (!res.ok) {
     const raw = await res.text().catch(() => '');

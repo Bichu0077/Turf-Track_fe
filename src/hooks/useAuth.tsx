@@ -39,7 +39,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Always fetch user from backend if token exists
       if (state.token) {
-        console.log('[Auth] Token before /api/auth/me:', state.token);
         try {
           const data = await apiRequest<{ user: AuthUser }>('/api/auth/me', {}, state.token);
           console.log('[Auth] Successfully fetched user:', data.user);
