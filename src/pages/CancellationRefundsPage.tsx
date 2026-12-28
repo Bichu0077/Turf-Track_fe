@@ -2,6 +2,7 @@ import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Clock, CreditCard, AlertCircle } from "lucide-react";
 import { useNavigate } from "react-router";
+import { REFUND_WINDOW_HOURS } from "@/lib/bookingTime";
 
 export default function CancellationRefundsPage() {
   const navigate = useNavigate();
@@ -25,7 +26,7 @@ export default function CancellationRefundsPage() {
             Back
           </Button>
           <h1 className="text-3xl font-bold mb-2">Cancellation & Refunds Policy</h1>
-          <p className="text-muted-foreground">Last updated: {new Date().toLocaleDateString()}</p>
+          <p className="text-muted-foreground">Last updated: 28 December 2026</p>
         </div>
 
         <div className="prose prose-gray max-w-none">
@@ -35,7 +36,7 @@ export default function CancellationRefundsPage() {
               <div>
                 <h3 className="font-medium text-amber-800 mb-1">Important Notice</h3>
                 <p className="text-sm text-amber-700">
-                  Please read this policy carefully before making a booking. Cancellation terms vary based on timing and circumstances.
+                  Please read this policy carefully before making a booking. Whether you get a refund depends on when you cancel.
                 </p>
               </div>
             </div>
@@ -47,42 +48,26 @@ export default function CancellationRefundsPage() {
               </h2>
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="border rounded-lg p-4 bg-green-50 border-green-200">
-                  <h3 className="font-medium text-green-800 mb-2">24+ Hours Before</h3>
-                  <p className="text-sm text-green-700 mb-2">Full refund available</p>
+                  <h3 className="font-medium text-green-800 mb-2">{REFUND_WINDOW_HOURS} Hours or More Before</h3>
+                  <p className="text-sm text-green-700 mb-2">Full refund</p>
                   <ul className="text-sm text-green-600 space-y-1">
-                    <li>• 100% refund of booking amount</li>
-                    <li>• Processing fee: ₹0</li>
-                    <li>• Refund timeline: 3-5 business days</li>
-                  </ul>
-                </div>
-                <div className="border rounded-lg p-4 bg-yellow-50 border-yellow-200">
-                  <h3 className="font-medium text-yellow-800 mb-2">6-24 Hours Before</h3>
-                  <p className="text-sm text-yellow-700 mb-2">Partial refund available</p>
-                  <ul className="text-sm text-yellow-600 space-y-1">
-                    <li>• 75% refund of booking amount</li>
-                    <li>• Processing fee: ₹25</li>
-                    <li>• Refund timeline: 5-7 business days</li>
-                  </ul>
-                </div>
-                <div className="border rounded-lg p-4 bg-orange-50 border-orange-200">
-                  <h3 className="font-medium text-orange-800 mb-2">2-6 Hours Before</h3>
-                  <p className="text-sm text-orange-700 mb-2">Limited refund available</p>
-                  <ul className="text-sm text-orange-600 space-y-1">
-                    <li>• 50% refund of booking amount</li>
-                    <li>• Processing fee: ₹50</li>
-                    <li>• Refund timeline: 7-10 business days</li>
+                    <li>• 100% of the amount you paid online</li>
+                    <li>• No cancellation or processing fee</li>
                   </ul>
                 </div>
                 <div className="border rounded-lg p-4 bg-red-50 border-red-200">
-                  <h3 className="font-medium text-red-800 mb-2">Less than 2 Hours</h3>
-                  <p className="text-sm text-red-700 mb-2">No refund available</p>
+                  <h3 className="font-medium text-red-800 mb-2">Less than {REFUND_WINDOW_HOURS} Hours Before</h3>
+                  <p className="text-sm text-red-700 mb-2">No refund</p>
                   <ul className="text-sm text-red-600 space-y-1">
-                    <li>• 0% refund</li>
-                    <li>• Booking amount forfeited</li>
-                    <li>• Reschedule options may be available</li>
+                    <li>• You can still cancel until the booking starts</li>
+                    <li>• The amount you paid is not returned</li>
                   </ul>
                 </div>
               </div>
+              <p className="mt-4 text-sm text-muted-foreground">
+                Times are Indian time, counted from the start of your booking. If you chose to pay at the turf and have not
+                paid yet, you can cancel at no cost until the booking starts.
+              </p>
             </section>
 
             <section>
@@ -93,7 +78,7 @@ export default function CancellationRefundsPage() {
                   <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
                     <li>Log in to your TurfTrack account</li>
                     <li>Go to "My Bookings" section</li>
-                    <li>Find your booking and click "Cancel"</li>
+                    <li>Find your booking and click "Cancel Booking"</li>
                     <li>Confirm the cancellation</li>
                     <li>You'll receive a confirmation email</li>
                   </ol>
@@ -124,6 +109,9 @@ export default function CancellationRefundsPage() {
                     <li><strong>UPI/Digital Wallets:</strong> Refunded to original payment method within 3-5 business days</li>
                     <li><strong>Net Banking:</strong> Refunded to original account within 5-7 business days</li>
                   </ul>
+                  <p className="mt-3 text-muted-foreground">
+                    If a refund cannot be sent straight away, it shows as "Refund pending" in My Bookings and we email you once it is sent.
+                  </p>
                 </div>
               </div>
             </section>
@@ -138,7 +126,7 @@ export default function CancellationRefundsPage() {
                       In case of severe weather conditions (heavy rain, storms, etc.):
                     </p>
                     <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
-                      <li>100% refund or free rescheduling available</li>
+                      <li>100% refund available</li>
                       <li>Weather conditions are verified through official sources</li>
                       <li>Facility owner confirmation required</li>
                     </ul>
@@ -172,16 +160,11 @@ export default function CancellationRefundsPage() {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold mb-4">6. Rescheduling Options</h2>
-              <p className="text-muted-foreground mb-4">
-                Can't make it to your booking? Consider rescheduling instead of cancelling:
+              <h2 className="text-xl font-semibold mb-4">6. Changing Your Booking Time</h2>
+              <p className="text-muted-foreground">
+                Bookings cannot be moved to another time. Instead, cancel at least {REFUND_WINDOW_HOURS} hours before the start
+                for a full refund, then book the slot you want.
               </p>
-              <ul className="list-disc list-inside space-y-2 text-muted-foreground">
-                <li>Free rescheduling available up to 6 hours before booking</li>
-                <li>Subject to availability at your preferred new slot</li>
-                <li>One free reschedule per booking allowed</li>
-                <li>Additional rescheduling may incur charges</li>
-              </ul>
             </section>
 
             <section>

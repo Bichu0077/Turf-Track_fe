@@ -83,3 +83,10 @@ test('downloads a receipt', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Download Receipt' }).click();
   expect((await download).suggestedFilename()).toBe('TurfTrack-Receipt-b1.pdf');
 });
+
+test('the policy page states the refund rule the app applies', async ({ page }) => {
+  await page.goto('/cancellation-refunds');
+  await expect(page.getByRole('heading', { name: '2 Hours or More Before' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Less than 2 Hours Before' })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/75%|50%|Wallet:|free resched/);
+});
