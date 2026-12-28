@@ -103,9 +103,8 @@ export default function CancellationRefundsPage() {
                   <div className="bg-muted/30 p-4 rounded-lg">
                     <p className="text-muted-foreground mb-2">If you're unable to cancel online, contact our support team:</p>
                     <ul className="space-y-1 text-sm">
-                      <li><strong>Phone:</strong> +91 98765 43210</li>
+                      <li><strong>Phone:</strong> +91 99473 59758</li>
                       <li><strong>Email:</strong> support@turftrack.com</li>
-                      <li><strong>WhatsApp:</strong> +91 98765 43210</li>
                     </ul>
                   </div>
                 </div>

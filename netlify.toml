@@ -3,3 +3,9 @@
   to = "https://turf-track-be.vercel.app/api/:splat"
   status = 200
   force = true
+
+# Every other address is a page of the app
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

@@ -79,7 +79,7 @@ export default function ShippingPolicyPage() {
               </p>
               <div className="bg-muted/30 p-4 rounded-lg space-y-2">
                 <p><strong>Email:</strong> support@turftrack.com</p>
-                <p><strong>Phone:</strong> +91 98765 43210</p>
+                <p><strong>Phone:</strong> +91 99473 59758</p>
                 <p><strong>Hours:</strong> Monday to Sunday, 9:00 AM - 9:00 PM IST</p>
               </div>
             </section>

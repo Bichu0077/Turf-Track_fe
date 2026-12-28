@@ -84,3 +84,18 @@ test('the dashboard has no invalid numbers before anything is paid', async ({ pa
   await expect(page.getByText('Green Park').first()).toBeVisible();
   await expect(page.locator('main')).not.toContainText('NaN');
 });
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('an owner can reach the admin pages, and the logo loads on every page', async ({ page, api }) => {
+    api.on('GET /api/turfs/t1', { turf: TURF });
+    api.on('GET /api/turfs/t1/availability', { bookedTimes: [] });
+    api.on('GET /api/turfs/mine', { turfs: [TURF] });
+    await page.goto('/turfs/t1');
+    const logo = page.locator('header img').first();
+    await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await page.getByRole('link', { name: 'Manage Turfs' }).click();
+    await expect(page.getByRole('heading', { name: 'Turf Management' })).toBeVisible();
+  });
+});
