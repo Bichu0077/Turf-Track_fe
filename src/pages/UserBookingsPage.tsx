@@ -135,7 +135,7 @@ function downloadReceipt(booking: Booking) {
       doc.text('Refund Amount:', 20, y);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(booking.refundAmount > 0 ? 22 : 220, booking.refundAmount > 0 ? 163 : 38, booking.refundAmount > 0 ? 74 : 38);
-      doc.text(`${formatINRForPDF(booking.refundAmount)}`, 60, y);
+      doc.text(`${formatINRForPDF(booking.refundAmount)}${booking.refundPending ? ' (pending)' : ''}`, 60, y);
       doc.setTextColor(0,0,0);
       y += 8;
     }
@@ -184,7 +184,9 @@ export default function UserBookingsPage() {
 
     try {
       const cancelled = await cancelBooking({ bookingId, reason });
-      toast.success(cancelled.refundAmount
+      toast.success(cancelled.refundPending
+        ? `Booking cancelled. Your refund of ${formatCurrencyINR(cancelled.refundAmount)} is pending. We will email you when it is sent.`
+        : cancelled.refundAmount
         ? `Booking cancelled. ${formatCurrencyINR(cancelled.refundAmount)} is being refunded.`
         : "Booking cancelled");
       await loadBookings(); // Reload bookings
@@ -386,6 +388,7 @@ export default function UserBookingsPage() {
                     {booking.refundAmount !== undefined && (
                       <div className="text-sm text-red-700">
                         Refund Amount: <span className="font-medium">{formatCurrencyINR(booking.refundAmount)}</span>
+                        {booking.refundPending && " (Refund pending: we will email you when it is sent)"}
                       </div>
                     )}
                     {booking.cancellationReason && (

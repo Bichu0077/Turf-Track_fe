@@ -36,6 +36,7 @@ export interface Booking {
   cancelledAt?: string;
   cancellationReason?: string;
   refundAmount?: number;
+  refundPending?: boolean; // cancelled, but the refund has not been sent yet
   canCancel?: boolean;
   createdAt: string; // ISO datetime
   // Owner settlement fields (matching your database schema)

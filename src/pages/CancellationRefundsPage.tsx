@@ -125,13 +125,6 @@ export default function CancellationRefundsPage() {
                     <li><strong>Net Banking:</strong> Refunded to original account within 5-7 business days</li>
                   </ul>
                 </div>
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                  <h4 className="font-medium text-blue-800 mb-2">Faster Refunds</h4>
-                  <p className="text-sm text-blue-700">
-                    Choose TurfTrack Wallet for instant refunds plus a 5% bonus. 
-                    Wallet credits never expire and can be used for any future bookings.
-                  </p>
-                </div>
               </div>
             </section>
 

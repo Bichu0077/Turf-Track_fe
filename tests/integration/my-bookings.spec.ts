@@ -45,6 +45,18 @@ test('cancels early with a full refund', async ({ page, api }) => {
   expect(api.sent('POST /api/bookings/b1/cancel')).toEqual([{ reason: 'Rain' }]);
 });
 
+test('says so when the refund is still pending', async ({ page, api }) => {
+  const cancelled = booking({ bookingStatus: 'cancelled', refundAmount: 800, refundPending: true });
+  api.on('GET /api/bookings/mine', () => ({ body: { bookings: [api.sent('POST /api/bookings/b1/cancel').length ? cancelled : booking()] } }));
+  api.on('POST /api/bookings/b1/cancel', { booking: cancelled });
+  await page.goto('/bookings');
+  await page.getByRole('button', { name: 'Cancel Booking' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel Booking' }).click();
+  await expect(page.getByText(/Your refund of ₹800.* is pending/)).toBeVisible();
+  await page.getByRole('tab', { name: /Past Bookings/ }).click();
+  await expect(page.getByText(/Refund pending: we will email you/)).toBeVisible();
+});
+
 test('warns that a late cancellation is not refunded', async ({ page, api }) => {
   api.on('GET /api/bookings/mine', { bookings: [booking({ startTime: '12:00', endTime: '13:00' })] });
   await page.goto('/bookings');
